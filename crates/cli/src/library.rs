@@ -461,9 +461,9 @@ pub(crate) const EDITING: &[EditPref] = &[
 
 /// 设置 › 网络与隐私's switches that are the app's alone (匿名使用统计 is `quiet telemetry`'s):
 /// 发送崩溃报告 (`src/crash.rs`).
-pub(crate) const PRIVACY: &[EditPref] = &[
+pub(crate) const PRIVACY: &[EditPref] = if fdl_core::api::util::app_dirs::SCRATCH { &[] } else { &[
     switch("crash_reports", "crash_reports", "true"),
-];
+] };
 
 fn editing_keys() -> String {
     format!("settings: {}", EDITING.iter().chain(PRIVACY).map(|p| format!("{}={}", p.key, p.values.iter().map(|v| v.0).collect::<Vec<_>>().join("|"))).collect::<Vec<_>>().join(", "))

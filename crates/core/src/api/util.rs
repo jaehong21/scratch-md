@@ -1,7 +1,7 @@
 //! Small things everyone needs: time, natural order, paths, the app's own folders and links, the
 //! file system (`vfs`, whose backend the web build gives), and which agent is writing. Item by item.
 
-pub mod app_dirs { pub use crate::app_dirs::{cache, data_local, library_key, local_data_dir}; }
+pub mod app_dirs { pub use crate::app_dirs::{APP_ID, DATA, SCRATCH, cache, data_local, library_key, local_data_dir}; }
 pub mod app_url { pub use crate::app_url::{Connection, Target, background, host, in_background, server_base}; }
 pub mod device { pub use crate::device::set_device_name; }
 pub mod natural { pub use crate::natural::{cmp, set_language}; }

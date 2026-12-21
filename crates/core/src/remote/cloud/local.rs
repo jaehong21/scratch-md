@@ -32,7 +32,7 @@ pub const BATCH_FILES: usize = if cfg!(test) { 50 } else { 500 };
 /// … or this many bytes.
 pub const BATCH_BYTES: u64 = 200 * 1024 * 1024;
 #[cfg(not(target_family = "wasm"))]
-const KEYCHAIN_SERVICE: &str = "md.quiet.cloud";
+const KEYCHAIN_SERVICE: &str = if crate::app_dirs::SCRATCH { "com.jaehong21.scratch.cloud" } else { "md.quiet.cloud" };
 /// A folder still end-to-end encrypted, on a device without the account's keys: the recovery code opens it, and it is made plaintext.
 pub const LOCKED: &str = "this folder was encrypted by an older Quiet: update Quiet on the other devices, or enter the recovery code, to keep syncing it";
 /// How long this device keeps the account's old keys once none of its folders is encrypted (the user, 2026-12-18): 35 days.

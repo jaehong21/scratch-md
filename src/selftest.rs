@@ -196,7 +196,11 @@ impl Run {
         scenario!(self, "folder-card-hover", self.folder_hover());
         scenario!(self, "delete-open-folder", self.delete_open_folder());
         scenario!(self, "board-opens", self.board());
-        scenario!(self, "update-check-and-signature", self.update());
+        if crate::SCRATCH {
+            scenario!(self, "scratch-isolation", self.scratch_isolation());
+        } else {
+            scenario!(self, "update-check-and-signature", self.update());
+        }
         self.carry.entries = self.ws(|w, _, _| w.entries.len()).unwrap_or(0);
         let _ = std::fs::write(self.dir.join("carry.json"), serde_json::to_vec(&self.carry).unwrap_or_default());
     }
@@ -465,6 +469,17 @@ impl Run {
     /// the package downloads at once, and the release key turns down its
     /// signature (made with a throwaway key, which does verify it), so nothing
     /// is staged.
+    async fn scratch_isolation(&mut self) -> Step {
+        let state = self.cx.update(|cx| {
+            crate::update::check(true, cx);
+            crate::update::state(cx)
+        });
+        if !matches!(state, crate::update::State::Unsupported) || crate::update::can_replace_itself() { return Err("Quiet updater active".into()) }
+        if crate::usage::on() || crate::crash::on() { return Err("reporting enabled".into()) }
+        if crate::APP_ID != "com.jaehong21.scratch" || fdl_core::app_url::SCHEME != "scratchmd" { return Err("incorrect app identity".into()) }
+        Ok(())
+    }
+
     async fn update(&mut self) -> Step {
         let platform = crate::update::platform().ok_or("no update platform")?;
         let name = crate::update::package_name(UPDATE_VERSION, platform);

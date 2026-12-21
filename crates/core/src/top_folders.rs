@@ -129,7 +129,7 @@ impl TopFolders {
     /// touch this computer's list).
     pub fn list_file() -> PathBuf {
         if let Some(f) = std::env::var_os("QUIET_MD_FOLDERS") { return PathBuf::from(f); }
-        crate::app_dirs::data_local().unwrap_or_else(crate::vfs::temp_dir).join("quiet-md").join("folders.json")
+        crate::app_dirs::data_local().unwrap_or_else(crate::vfs::temp_dir).join(crate::app_dirs::DATA).join("folders.json")
     }
 
     /// Where builds before the rename kept the list (`roots.json`): read once
@@ -137,7 +137,7 @@ impl TopFolders {
     /// read it; it is also the way back). Drop the reading after 0.1.16.
     fn old_list_file() -> Option<PathBuf> {
         if std::env::var_os("QUIET_MD_FOLDERS").is_some() { return None; }
-        Some(crate::app_dirs::data_local().unwrap_or_else(crate::vfs::temp_dir).join("quiet-md").join("roots.json"))
+        Some(crate::app_dirs::data_local().unwrap_or_else(crate::vfs::temp_dir).join(crate::app_dirs::DATA).join("roots.json"))
     }
 
     /// The list in `path`, if it is there and reads.
@@ -488,7 +488,7 @@ impl TopFolders {
 
     /// Where the app keeps the files opened on their own while no top-level folder is open (`loose`):
     /// a library of its own beside `folders.json`, in the app's data folder.
-    pub fn loose_dir() -> PathBuf { crate::app_dirs::data_local().unwrap_or_else(crate::vfs::temp_dir).join("quiet-md").join(LOOSE_KEY) }
+    pub fn loose_dir() -> PathBuf { crate::app_dirs::data_local().unwrap_or_else(crate::vfs::temp_dir).join(crate::app_dirs::DATA).join(LOOSE_KEY) }
 
     /// The app's own library for files opened on their own (`loose`), opened (made) the first
     /// time; a test run's or a tool's (`fixed`) is a temporary one of its own.
@@ -910,7 +910,7 @@ mod tests {
         // Taken over once: the next launch neither restores nor loses anything.
         let mut tops = TopFolders::open(vec![TopFolderEntry { key: key.clone(), path: a.to_path_buf(), bookmark: None, added: 0 }], true);
         assert_eq!(tops.list().len(), 2);
-        if let Some(d) = crate::app_dirs::data_local() { let _ = crate::vfs::remove_dir_all(under(&d, "quiet-md/recovery").join(&key)); }
+        if let Some(d) = crate::app_dirs::data_local() { let _ = crate::vfs::remove_dir_all(d.join(crate::app_dirs::DATA).join("recovery").join(&key)); }
     }
 
     /// A list written before the rename (`roots.json`, its `roots`) still reads.

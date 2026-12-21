@@ -20,6 +20,7 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 
 use crate::fail::{R, fail};
+use fdl_core::api::util::app_dirs;
 
 const URL: &str = "https://telemetry.quiet.md/v1/cli";
 /// Days kept waiting to be sent (a computer offline for longer loses the oldest).
@@ -38,7 +39,7 @@ const NOTICE: &str = "quiet counts how often its commands run (which ones and ho
 
 fn file() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("QUIET_TELEMETRY_FILE") { return Some(PathBuf::from(p)); }
-    Some(fdl_core::api::util::app_dirs::data_local()?.join("quiet-md").join("cli-usage.json"))
+    Some(app_dirs::data_local()?.join(app_dirs::DATA).join("cli-usage.json"))
 }
 
 fn url() -> String { std::env::var("QUIET_TELEMETRY_URL").unwrap_or_else(|_| URL.to_string()) }
@@ -47,6 +48,7 @@ fn set(v: &str) -> bool { !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("
 
 /// Why counting is off, if it is; the file's own switch aside.
 fn blocked() -> Option<&'static str> {
+    if app_dirs::SCRATCH { return Some("Scratch telemetry is disabled") }
     let env = |k: &str| std::env::var(k).is_ok_and(|v| set(&v));
     if env("DO_NOT_TRACK") { return Some("DO_NOT_TRACK is set"); }
     if env("QUIET_NO_TELEMETRY") { return Some("QUIET_NO_TELEMETRY is set"); }
@@ -184,11 +186,12 @@ fn plausible(v: &str) -> bool { v.len() < 32 && newer(v, "0") }
 fn updates_dir() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("QUIET_UPDATES_DIR") { return Some(PathBuf::from(p)); }
     let base = fdl_core::api::util::app_dirs::cache()?;
-    Some(if cfg!(target_os = "macos") { base.join("com.s1dashu.quietmd") } else { base.join("quiet.md") }.join("updates"))
+    Some(if cfg!(target_os = "macos") { base.join(app_dirs::APP_ID) } else { base.join("quiet.md") }.join("updates"))
 }
 
 /// The newest release later than this `quiet`: (its version, whether the app has downloaded it).
 fn newest() -> Option<(String, bool)> {
+    if app_dirs::SCRATCH { return None }
     let me = env!("CARGO_PKG_VERSION");
     let staged = std::fs::read_dir(updates_dir()?).into_iter().flatten().flatten()
         .filter(|e| e.path().join("manifest.json").is_file())
@@ -232,6 +235,12 @@ pub fn version_line() -> Option<String> { newest().map(|(v, d)| says(&v, d)) }
 
 /// `quiet telemetry [on|off|status]`.
 pub fn command(arg: Option<&str>) -> R<String> {
+    if app_dirs::SCRATCH {
+        return match arg {
+            None | Some("off" | "status") => Ok("usage counting: off (Scratch)\n".into()),
+            _ => Err(fail("usage", "Scratch telemetry is disabled")),
+        }
+    }
     let path = file().ok_or_else(|| fail("io", "no data folder to keep the counts in"))?;
     let mut v = read(&path);
     match arg {

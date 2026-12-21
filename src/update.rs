@@ -135,6 +135,8 @@ fn backoff(failures: u32) -> Duration {
 /// Starts the periodic check, and shows a package an earlier launch staged.
 pub fn init(cx: &mut App) {
     cx.set_global(Updater { state: State::Idle, last: None, next: None, failures: 0, busy: false, forced: None, policy_last: None, policy_busy: false });
+    // Never run Quiet's policy loop or the cleanup of an older Quiet.app.
+    if crate::SCRATCH { set(State::Unsupported, cx); return }
     let staged = cx.background_executor().spawn(async { if !supported() { return None } tidy(); staged() });
     cx.spawn(async move |cx| {
         let Some((m, path)) = staged.await else { return };
@@ -221,6 +223,7 @@ pub fn check_if_stale(cx: &mut App) {
 /// `manual` (检查更新…) also reports failures and an up-to-date copy and goes
 /// ahead on a metered connection; the automatic check says nothing at all.
 pub fn check(manual: bool, cx: &mut App) {
+    if crate::SCRATCH { return }
     match state(cx) {
         State::Checking | State::Downloading(_) | State::Installing(_) => return,
         // A staged package waits for its pill; the automatic check still looks for a newer one.
@@ -400,6 +403,7 @@ fn release_manifest(version: &str) -> Result<Manifest, String> {
 /// goes off first, so the older copy does not update itself straight back (it reads the same
 /// switch); 关于 turns it on again. A failure says why on the page and changes nothing.
 pub fn rollback(version: String, cx: &mut App) {
+    if crate::SCRATCH { return }
     if rollback_state(cx).version.is_some() || cx.global::<Updater>().busy { return }
     cx.set_global(RollbackState { version: Some(version.clone()), error: None });
     cx.refresh_windows();
@@ -718,6 +722,7 @@ pub(crate) fn newer(a: &str, b: &str) -> bool {
 /// would otherwise "update" itself into the last release (Dec 10, a preview of
 /// main still at 0.2.5 replaced itself with 0.2.6).
 fn supported() -> bool {
+    if crate::SCRATCH { return false }
     if platform().is_none() || public_key().is_none() { return false }
     if override_url().is_some() { return true }
     if crate::devtools::scripted() { return false }
@@ -774,7 +779,7 @@ pub(crate) fn signed(bytes: &[u8], signature: &str, name: &str, key: &minisign_v
 fn updates_dir() -> PathBuf {
     if let Some((_, dir)) = REDIRECT.get() { return dir.clone() }
     let base = fdl_core::app_dirs::cache().unwrap_or_else(fdl_core::vfs::temp_dir);
-    if cfg!(target_os = "macos") { base.join("com.s1dashu.quietmd").join("updates") }
+    if cfg!(target_os = "macos") { base.join(crate::APP_ID).join("updates") }
     else { base.join("quiet.md").join("updates") }
 }
 

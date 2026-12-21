@@ -17,10 +17,10 @@ static OPENED: OnceLock<PathBuf> = OnceLock::new();
 pub fn dir() -> PathBuf {
     if let Some(d) = std::env::var_os("QUIET_MD_LOG_DIR") { return PathBuf::from(d) }
     #[cfg(target_os = "macos")]
-    let base = dirs::home_dir().map(|h| h.join("Library").join("Logs").join("quiet.md"));
+    let base = dirs::home_dir().map(|h| h.join("Library").join("Logs").join(if crate::SCRATCH { "scratch-md" } else { "quiet.md" }));
     #[cfg(not(target_os = "macos"))]
     let base = fdl_core::app_dirs::data_local().map(|d| d.join("quiet.md").join("logs"));
-    base.unwrap_or_else(|| fdl_core::vfs::temp_dir().join("quiet.md-logs"))
+    base.unwrap_or_else(|| fdl_core::vfs::temp_dir().join(if crate::SCRATCH { "scratch-md-logs" } else { "quiet.md-logs" }))
 }
 
 /// The file actually written (the temp fallback included).
@@ -67,7 +67,7 @@ pub fn init() {
         let _ = OPENED.set(p);
         Ok(f)
     };
-    if let Ok(f) = open(dir()).or_else(|_| open(fdl_core::vfs::temp_dir().join("quiet.md-logs"))) { let _ = FILE.set(Mutex::new(f)); }
+    if let Ok(f) = open(dir()).or_else(|_| open(fdl_core::vfs::temp_dir().join(if crate::SCRATCH { "scratch-md-logs" } else { "quiet.md-logs" }))) { let _ = FILE.set(Mutex::new(f)); }
     let _ = log::set_logger(&Logger).map(|()| log::set_max_level(log::LevelFilter::Info));
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {

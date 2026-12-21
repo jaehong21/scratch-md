@@ -6,6 +6,12 @@
 use crate::vfs::PathExt;
 use std::path::{Path, PathBuf};
 
+// One identity for the Mac app and its embedded CLI. The library format stays compatible.
+pub const SCRATCH: bool = cfg!(all(feature = "scratch", target_os = "macos"));
+pub const APP_ID: &str = if SCRATCH { "com.jaehong21.scratch" } else { "com.s1dashu.quietmd" };
+pub const DATA: &str = if SCRATCH { "scratch-md" } else { "quiet-md" };
+const TEMP: &str = if SCRATCH { "scratch-md-local" } else { "quiet-md-local" };
+
 /// The marker beside the program that makes it portable.
 pub const MARKER: &str = "portable.txt";
 
@@ -45,10 +51,10 @@ pub(crate) fn local_base(root: &Path) -> PathBuf {
     let tmp = crate::vfs::temp_dir();
     if root.as_os_str().is_empty() && let Some(home) = std::env::var_os("QUIET_MD_HOME").filter(|h| !h.is_empty()) {
         let home = PathBuf::from(home);
-        return tmp.join("quiet-md-local").join("homes").join(library_key(&home.fs_canonicalize().unwrap_or(home)));
+        return tmp.join(TEMP).join("homes").join(library_key(&home.fs_canonicalize().unwrap_or(home)));
     }
-    if cfg!(test) || in_temp(root) { tmp.join("quiet-md-local") }
-    else { data_local().unwrap_or_else(crate::vfs::temp_dir).join("quiet-md") }
+    if cfg!(test) || in_temp(root) { tmp.join(TEMP) }
+    else { data_local().unwrap_or_else(crate::vfs::temp_dir).join(DATA) }
 }
 
 /// A library in the temporary folder (a test's, a script's): what this computer keeps about it
@@ -66,7 +72,7 @@ pub(crate) fn in_temp(root: &Path) -> bool {
 /// tests and temporary libraries.
 pub(crate) fn cache_base(root: &Path) -> PathBuf {
     let tmp = crate::vfs::temp_dir();
-    if cfg!(test) || in_temp(root) { tmp.join("quiet-md-local") } else { cache().unwrap_or(tmp).join("quiet-md") }
+    if cfg!(test) || in_temp(root) { tmp.join(TEMP) } else { cache().unwrap_or(tmp).join(DATA) }
 }
 
 /// This computer's application data folder (`quiet-md/`), a temporary one

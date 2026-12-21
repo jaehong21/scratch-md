@@ -385,7 +385,8 @@ fn every_command_has_help() {
     let lib = library(&[]);
     for c in ["ls", "find", "outline", "read", "blocks", "links", "path", "check", "new", "mkdir", "insert", "replace", "delete", "move", "set", "rename", "mv", "rm", "table", "board", "history", "restore", "trash", "untrash", "import", "run", "call", "mcp", "guide", "telemetry", "folders", "open", "duplicate", "pin", "lock", "replace-text", "tidy-spacing", "settings", "assets", "info", "props", "convert", "export", "batch"] {
         let out = ok(&lib, &["help", c]);
-        assert!(out.starts_with(&format!("quiet {c}")), "{c}: {out}");
+        let name = if fdl_core::api::util::app_dirs::SCRATCH { "scratch" } else { "quiet" };
+        assert!(out.starts_with(&format!("{name} {c}")), "{c}: {out}");
     }
     assert!(ok(&lib, &["insert", "--help"]).contains("--after"));
 }
@@ -555,6 +556,14 @@ fn counted(lib: &Path, usage: &Path, args: &[&str], url: Option<&str>) -> Output
 
 #[test]
 fn usage_is_counted_by_command_name_only() {
+    if fdl_core::api::util::app_dirs::SCRATCH {
+        let lib = library(&[]);
+        let usage = lib.with_extension("usage.json");
+        assert!(counted(&lib, &usage, &["ls"], None).status.success());
+        assert!(!counted(&lib, &usage, &["telemetry", "on"], None).status.success());
+        assert!(!usage.exists());
+        return;
+    }
     let lib = library(&[("Secret plan", PLAN)]);
     let usage = lib.with_extension("usage.json");
     let first = counted(&lib, &usage, &["read", "Secret plan"], None);
@@ -595,6 +604,14 @@ fn finished_days_are_sent_and_forgotten() {
     std::fs::write(&usage, r#"{"id":"0b8e8f2e-3c4a-4b7e-9d55-5f6f7a8b9c0d","noticed":true,"days":{"2020-01-01":{"runs":3,"errors":0,"commands":{"read":3}},"2999-01-01":{"runs":1,"errors":0,"commands":{"ls":1}}}}"#).unwrap();
     let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/v1/cli", server.local_addr().unwrap());
+    if fdl_core::api::util::app_dirs::SCRATCH {
+        let before = std::fs::read(&usage).unwrap();
+        server.set_nonblocking(true).unwrap();
+        assert!(counted(&lib, &usage, &["__send-usage"], Some(&url)).status.success());
+        assert_eq!(server.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+        assert_eq!(std::fs::read(&usage).unwrap(), before);
+        return;
+    }
     let got = std::thread::spawn(move || {
         let (mut s, _) = server.accept().unwrap();
         let mut buf = vec![0u8; 65536];
@@ -631,6 +648,12 @@ fn a_newer_release_is_mentioned_on_stderr_once_a_day() {
     let usage = lib.with_extension("usage.json");
     let err = |o: &Output| String::from_utf8_lossy(&o.stderr).into_owned();
     std::fs::write(&usage, r#"{"noticed":true,"latest":"99.0.0"}"#).unwrap();
+    if fdl_core::api::util::app_dirs::SCRATCH {
+        let o = counted(&lib, &usage, &["version"], None);
+        assert_eq!(String::from_utf8_lossy(&o.stdout), format!("scratch {}\n", env!("CARGO_PKG_VERSION")));
+        assert!(o.stderr.is_empty());
+        return;
+    }
     // The stats server's word: a line on stderr, --json's stdout as it was.
     let o = counted(&lib, &usage, &["--json", "ls"], None);
     assert!(o.status.success() && serde_json::from_slice::<serde_json::Value>(&o.stdout).is_ok());

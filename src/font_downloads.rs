@@ -310,7 +310,7 @@ pub fn delete(id: &str) -> std::io::Result<()> {
 /// Where the verified files are kept.
 pub fn cache_dir() -> PathBuf {
     if let Some(d) = std::env::var_os("QUIET_MD_FONT_DIR") { return PathBuf::from(d); }
-    fdl_core::app_dirs::data_local().unwrap_or_else(fdl_core::vfs::temp_dir).join("quiet.md").join("fonts")
+    fdl_core::app_dirs::data_local().unwrap_or_else(fdl_core::vfs::temp_dir).join(if crate::SCRATCH { fdl_core::app_dirs::DATA } else { "quiet.md" }).join("fonts")
 }
 
 fn part_path(path: &Path) -> PathBuf { path.with_extension(format!("{}.part", fdl_core::vfs::process_id())) }

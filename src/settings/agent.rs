@@ -70,8 +70,9 @@ pub(crate) fn page(cx: &mut Context<SettingsView>) -> AnyElement {
     let platform = Some(small(tr("quiet 在安装包的 bin 文件夹里，和 Quiet 放在一起。", "quiet is in the package's bin folder, beside Quiet.")).into_any_element());
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     let platform: Option<AnyElement> = None;
-    let cli_body = platform.into_iter().chain([code("copy-cli", tr("quiet ls\nquiet read 文件夹/文档\nquiet help", "quiet ls\nquiet read Folder/Note\nquiet help").into(), cx).into_any_element()]).collect();
-    let cli = part("CLI", None, tr("Skill 配套的命令行工具：在终端里用 quiet 命令列出、读写、搜索文档和数据库。", "The command the skill uses: list, read, write and search documents and databases with quiet."), cli_body);
+    let example = tr("quiet ls\nquiet read 文件夹/文档\nquiet help", "quiet ls\nquiet read Folder/Note\nquiet help").replace("quiet ", if crate::SCRATCH { "scratch " } else { "quiet " });
+    let cli_body = platform.into_iter().chain([code("copy-cli", example, cx).into_any_element()]).collect();
+    let cli = part("CLI", None, if crate::SCRATCH { "~/.local/bin/scratch" } else { tr("Skill 配套的命令行工具：在终端里用 quiet 命令列出、读写、搜索文档和数据库。", "The command the skill uses: list, read, write and search documents and databases with quiet.") }, cli_body);
     // Where a page an agent opens shows (`show_aside`): seen, without taking the keyboard (2026-12-18).
     let now = crate::show_aside::On::from_pref(&crate::prefs::prefs().agent_open_on);
     let choice = crate::design::Segmented::new("agent-open-on").children(crate::show_aside::On::ALL.into_iter().enumerate().map(|(i, on)| {
@@ -83,7 +84,7 @@ pub(crate) fn page(cx: &mut Context<SettingsView>) -> AnyElement {
     ]);
     let card = |id: &'static str, part: AnyElement| crate::design::Card::new(id).w_full().overflow_hidden().child(part).into_any_element();
     div().w_full().flex().flex_col().gap(px(geo().section_gap))
-        .child(card("agents-skill", skill)).child(card("agents-ask", ask)).child(card("agents-cli", cli))
+        .when(!crate::SCRATCH, |d| d.child(card("agents-skill", skill)).child(card("agents-ask", ask))).child(card("agents-cli", cli))
         .when(cfg!(any(target_os = "macos", target_os = "windows", target_os = "linux")), |d| d.child(card("agents-open-on", open_on)))
         .into_any_element()
 }

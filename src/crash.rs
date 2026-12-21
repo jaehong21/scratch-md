@@ -41,6 +41,7 @@ fn version() -> String {
 
 /// Whether records may be sent: the switch on, and a real copy in real use.
 pub(crate) fn on() -> bool {
+    if crate::SCRATCH { return false }
     if cfg!(any(target_family = "wasm", target_os = "ios")) { return false }
     let set = |k: &str| std::env::var(k).is_ok_and(|v| !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("false"));
     if set("DO_NOT_TRACK") || set("QUIET_NO_TELEMETRY") || set("QUIET_NO_CRASH_REPORTS") || set("CI") { return false }
@@ -519,6 +520,7 @@ fn send_all() {
 
 /// Twenty seconds after launch: the crashes of earlier runs go out.
 pub fn init(cx: &mut gpui::App) {
+    if crate::SCRATCH { return }
     #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
     cx.spawn(async |cx| {
         cx.background_executor().timer(std::time::Duration::from_secs(if testing() { 3 } else { 20 })).await;

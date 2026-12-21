@@ -10,6 +10,7 @@ readme = "../../README.md"
 authors = ["s1dashu"]
 
 [features]
+scratch = []
 # Mermaid drawn by pele-rs (`diagram::draw`, `board::mermaid`): off in the web client's own
 # build, which fetches crates/web-parts for it the first time a page has a diagram.
 default = ["mermaid"]

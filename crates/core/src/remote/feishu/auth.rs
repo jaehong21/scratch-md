@@ -299,7 +299,7 @@ impl Secrets for MemorySecrets {
 
 /// The system keychain, service `md.quiet.feishu` (as cloud sync's `md.quiet.cloud`, remote/cloud/local.rs).
 pub struct Keychain;
-const SERVICE: &str = "md.quiet.feishu";
+const SERVICE: &str = if crate::app_dirs::SCRATCH { "com.jaehong21.scratch.feishu" } else { "md.quiet.feishu" };
 
 #[cfg(target_os = "ios")]
 fn entry(account: &str) -> Option<keyring_core::Entry> {

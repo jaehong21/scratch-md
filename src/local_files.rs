@@ -139,11 +139,11 @@ mod tests {
     /// for them nor their delivery activates the app (`came_behind`, `Incoming::behind`).
     #[test]
     fn links_asking_to_stay_behind_do_not_activate() {
-        let url = fdl_core::app_url::in_background("quietmd://open?doc=d");
+        let url = fdl_core::app_url::in_background(&format!("{}://open?doc=d", fdl_core::app_url::SCHEME));
         let q = super::Incoming::default();
         q.push_urls(vec![url.clone()]);
         assert!(q.behind() && super::came_behind());
-        q.push_urls(vec!["quietmd://open?doc=e".into()]);
+        q.push_urls(vec![format!("{}://open?doc=e", fdl_core::app_url::SCHEME)]);
         assert!(!q.behind() && !super::came_behind(), "a link without bg=1 comes forward");
         let q = super::Incoming::default();
         q.push_urls(vec![url]);

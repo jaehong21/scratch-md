@@ -92,22 +92,24 @@ pub fn set_menus(cx: &mut App) { cx.set_menus(menu_bar(MENU_MARKDOWN.get())); }
 /// The menus; for a Markdown file without 提醒, 下划线 and 对齐, which it can't keep.
 fn menu_bar(markdown: bool) -> Vec<Menu> {
     use crate::l10n::tr;
+    let named = |label: &str| label.replace("Quiet", crate::APP_NAME);
     vec![
         Menu {
-            name: "Quiet".into(),
+            name: crate::APP_NAME.into(),
             items: vec![
-                MenuItem::action(tr("关于 Quiet", "About Quiet"), OpenAbout),
+                MenuItem::action(named(tr("关于 Quiet", "About Quiet")), OpenAbout),
+                #[cfg(not(all(feature = "scratch", target_os = "macos")))]
                 MenuItem::action(tr("检查更新…", "Check for Updates…"), CheckForUpdates),
                 MenuItem::separator(),
                 MenuItem::action(tr("设置…", "Settings…"), OpenSettings),
                 MenuItem::separator(),
                 MenuItem::os_submenu(tr("服务", "Services"), SystemMenuType::Services),
                 MenuItem::separator(),
-                MenuItem::action(tr("隐藏 Quiet", "Hide Quiet"), HideApp),
+                MenuItem::action(named(tr("隐藏 Quiet", "Hide Quiet")), HideApp),
                 MenuItem::action(tr("隐藏其他", "Hide Others"), HideOthers),
                 MenuItem::action(tr("全部显示", "Show All"), ShowAll),
                 MenuItem::separator(),
-                MenuItem::action(tr("退出 Quiet", "Quit Quiet"), Quit),
+                MenuItem::action(named(tr("退出 Quiet", "Quit Quiet")), Quit),
             ],
             disabled: false,
         },

@@ -142,7 +142,7 @@ fn serves_the_panel_over_mcp() {
     // open_in_quiet hands a quietmd:// link over (here: to the log).
     let shown = app.rpc("tools/call", json!({ "name": "open_in_quiet", "arguments": { "path": "Plan" } }));
     assert_eq!(shown["result"]["isError"], false, "{shown}");
-    assert!(std::fs::read_to_string(app.lib.join("open.log")).unwrap().starts_with("quietmd://"));
+    assert!(std::fs::read_to_string(app.lib.join("open.log")).unwrap().starts_with(if fdl_core::api::util::app_dirs::SCRATCH { "scratchmd://" } else { "quietmd://" }));
     // The app's tools through HTTP too.
     let r = post(&app, "/tool", &[("name", "search_notes")], br#"{"query":"goals"}"#);
     assert_eq!(r.status, 200);
@@ -266,7 +266,8 @@ fn locks_the_real_lock_file() {
     let (b, _, _) = boot(&app);
     // The server runs with QUIET_MD_HOME: its local data is that home's temporary one (`local_data_dir` there).
     let home = app.lib.canonicalize().unwrap_or_else(|_| app.lib.clone());
-    let local = std::env::temp_dir().join("quiet-md-local").join("homes").join(fdl_core::api::util::app_dirs::library_key(&home));
+    let namespace = if fdl_core::api::util::app_dirs::SCRATCH { "scratch-md-local" } else { "quiet-md-local" };
+    let local = std::env::temp_dir().join(namespace).join("homes").join(fdl_core::api::util::app_dirs::library_key(&home));
     let real = local.join("locks").join(format!("panel-test-{}.lock", std::process::id()));
     let p = format!("/tmp/quiet-md/locks/{}", real.file_name().unwrap().to_string_lossy());
     std::fs::write(app.lib.join("before.txt"), "x").unwrap();

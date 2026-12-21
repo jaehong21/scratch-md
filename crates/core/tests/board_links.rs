@@ -164,7 +164,7 @@ mod board {
     fn element_links_are_the_apps_links() {
         let embedded = BoardPlace { top: None, doc: "a1b2-c3".into(), block: Some("#3~k7f2".into()) };
         let url = element_link(&embedded, "Xk_9-aB");
-        assert_eq!(url, "quietmd://open?doc=a1b2-c3&block=%233~k7f2&element=Xk_9-aB");
+        assert_eq!(url, format!("{}://open?doc=a1b2-c3&block=%233~k7f2&element=Xk_9-aB", fdl_core::app_url::SCHEME));
         assert_eq!(parse_element_link(&url), Some(ElementLink::Board { place: embedded, element: "Xk_9-aB".into() }));
         // a standalone board file: no block
         let file = BoardPlace { top: Some("k0".into()), doc: "f".into(), block: None };

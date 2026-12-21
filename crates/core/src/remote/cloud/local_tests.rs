@@ -775,7 +775,7 @@ fn connection_links_are_read_every_way_they_come() {
         want.app_link(),
     ] { assert_eq!(Connection::parse(&s), Some(want.clone()), "{s}"); }
     assert_eq!(Connection::parse(&want.link()), Some(want.clone()));
-    assert!(want.app_link().starts_with("quietmd://open?view=sync&connect=https%3A%2F%2F"));
+    assert!(want.app_link().starts_with(&format!("{}://open?view=sync&connect=https%3A%2F%2F", crate::app_url::SCHEME)));
     assert_eq!(Connection::parse("http://localhost:8787/pair#qk_local_dev_key_000000").map(|c| c.base), Some("http://localhost:8787".into()));
     for bad in ["http://evil.example/pair#qk_aaaaaaaaaaaaaaaaaaaa", "https://x.example/pair#short", "https://x.example/pair#qk_aaaaaaaa<script>aaaaaaa", "javascript:alert(1)#qk_aaaaaaaaaaaaaaaaaaaa", "https://x.example", "", "a b c"] {
         assert_eq!(Connection::parse(bad), None, "{bad}");

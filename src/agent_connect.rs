@@ -26,14 +26,14 @@ pub(crate) const SKILL_ADD: &str = "npx skills add s1dashu/quiet-md";
 #[cfg(target_os = "macos")]
 pub(crate) fn bundled_cli() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let p = exe.parent()?.join(if cfg!(windows) { "quiet.exe" } else { "quiet" });
+    let p = exe.parent()?.join(if crate::SCRATCH { "scratch" } else { "quiet" });
     p.is_file().then_some(p)
 }
 
 /// macOS: the link 安装命令行工具 makes, in a folder of the user's own (no
 /// administrator password).
 #[cfg(target_os = "macos")]
-fn link_path() -> Option<PathBuf> { dirs::home_dir().map(|h| h.join(".local/bin/quiet")) }
+fn link_path() -> Option<PathBuf> { dirs::home_dir().map(|h| h.join(if crate::SCRATCH { ".local/bin/scratch" } else { ".local/bin/quiet" })) }
 
 /// Whether `quiet` in the link folder is this app's.
 #[cfg(target_os = "macos")]
@@ -46,7 +46,7 @@ pub(crate) fn install_link() -> std::io::Result<PathBuf> {
     let (link, cli) = (link_path().ok_or(std::io::ErrorKind::NotFound)?, bundled_cli().ok_or(std::io::ErrorKind::NotFound)?);
     std::fs::create_dir_all(link.parent().unwrap())?;
     // Only a link (an older one, or one to another copy of the app) is replaced, never a file.
-    if std::fs::symlink_metadata(&link).is_ok_and(|m| m.file_type().is_symlink()) { std::fs::remove_file(&link)?; }
+    if !crate::SCRATCH && std::fs::symlink_metadata(&link).is_ok_and(|m| m.file_type().is_symlink()) { std::fs::remove_file(&link)?; }
     std::os::unix::fs::symlink(&cli, &link)?;
     Ok(link)
 }
@@ -58,6 +58,7 @@ pub(crate) fn install_link() -> std::io::Result<PathBuf> {
 /// plugins have no install step that could fetch it).
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 pub fn prefetch_panel_web() {
+    if crate::SCRATCH { return }
     use std::path::PathBuf;
     let Some(home) = dirs::home_dir() else { return };
     let has = |p: PathBuf, mark: &str| std::fs::read_to_string(p).is_ok_and(|t| t.contains(mark));

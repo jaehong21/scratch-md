@@ -122,7 +122,7 @@ fn start() -> R<Instance> {
     let started = match (&app, &bundle) {
         (_, Some(b)) if cfg!(target_os = "macos") && !own_env => std::process::Command::new("open").arg("-a").arg(b).status().map(|s| s.success()),
         (Some(a), _) => detached(a).map(|_| true),
-        (None, _) if cfg!(target_os = "macos") => std::process::Command::new("open").args(["-b", "com.s1dashu.quietmd"]).status().map(|s| s.success()),
+        (None, _) if cfg!(target_os = "macos") => std::process::Command::new("open").args(["-b", fdl_core::api::util::app_dirs::APP_ID]).status().map(|s| s.success()),
         (None, _) => return Err(fail("not_running", "Quiet is not running, and this quiet came without it").hint("start Quiet yourself, or use the quiet that comes with it")),
     };
     if !started.unwrap_or(false) { return Err(fail("launch", "could not start Quiet")); }

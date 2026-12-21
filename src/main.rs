@@ -3,7 +3,8 @@
 // std calls that panic in a browser (clippy.toml); natively web_time is std, so only here.
 #![cfg_attr(target_family = "wasm", deny(clippy::disallowed_methods))]
 
-pub(crate) const APP_ID: &str = "com.s1dashu.quietmd";
+pub(crate) use fdl_core::app_dirs::{APP_ID, SCRATCH};
+pub(crate) const APP_NAME: &str = if SCRATCH { "Scratch" } else { "Quiet" };
 
 /// The tests never reach the system keychain nor this computer's cloud sign-in: `fdl_core` is a plain
 /// dependency here (its `cfg!(test)` is false), so without `QUIET_CLOUD_HOME` a test's cloud home is the
@@ -269,7 +270,7 @@ pub(crate) fn main_window_options(scripted: bool, at: Option<Bounds<Pixels>>, cx
         app_id: Some(crate::APP_ID.into()),
         window_decorations: if cfg!(target_os = "linux") { Some(WindowDecorations::Client) } else { None },
         titlebar: Some(TitlebarOptions {
-            title: Some("Quiet".into()),
+            title: Some(APP_NAME.into()),
             appears_transparent: cfg!(any(target_os = "macos", target_os = "windows")),
             traffic_light_position: Some(crate::focus::lights_at()),
         }),
@@ -401,7 +402,7 @@ fn main() { web::main() }
 #[cfg(any(target_os = "macos", windows))]
 fn cli_args() -> Option<Vec<String>> {
     let mut args = std::env::args_os();
-    let named = args.next().and_then(|a| std::path::Path::new(&a).file_stem().map(|s| s.eq_ignore_ascii_case("quiet"))).unwrap_or(false);
+    let named = args.next().and_then(|a| std::path::Path::new(&a).file_stem().map(|s| s.eq_ignore_ascii_case(if SCRATCH { "scratch" } else { "quiet" }))).unwrap_or(false);
     let rest: Vec<String> = args.map(|a| a.to_string_lossy().into_owned()).collect();
     (named || rest.first().is_some_and(|a| a == "--cli")).then_some(rest)
 }

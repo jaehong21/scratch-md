@@ -980,7 +980,7 @@ fn listed(key: &str) -> bool {
 fn unlisted_part(p: &str) -> bool { p.is_empty() || p.starts_with('.') || (cfg!(windows) && p.contains(['\\', ':'])) }
 
 /// The recovery copies (`Store::recover_later`) of library `key`.
-fn recovery_dir_for(key: &str) -> PathBuf { crate::app_dirs::data_local().unwrap_or_else(crate::vfs::temp_dir).join("quiet-md/recovery").join(key) }
+fn recovery_dir_for(key: &str) -> PathBuf { crate::app_dirs::data_local().unwrap_or_else(crate::vfs::temp_dir).join(crate::app_dirs::DATA).join("recovery").join(key) }
 
 /// The id, name and parent of every library entry, from where it is.
 fn derive_tree(index: &mut HashMap<String, Meta>) {
@@ -5124,6 +5124,20 @@ mod tests {
         assert_eq!(w["p3"], "mac1");
     }
 
+    #[cfg(all(feature = "scratch", target_os = "macos"))]
+    #[test]
+    fn scratch_never_adopts_quiet_defaults() {
+        let docs = crate::vfs::TestDir::new("scratch-docs");
+        for name in ["Quiet.md", "Quiet Notes"] {
+            crate::vfs::create_dir_all(docs.join(name)).unwrap();
+            assert_eq!(Store::default_in(&docs), docs.join("Scratch"));
+            assert!(!Store::needs_no_pointer(&docs.join(name), &docs));
+        }
+        assert!(Store::needs_no_pointer(&docs.join("Scratch"), &docs));
+        assert_eq!(Store::chosen(Some("relative".into()), || Store::default_in(&docs)), docs.join("Scratch"));
+    }
+
+    #[cfg(not(all(feature = "scratch", target_os = "macos")))]
     #[test]
     fn someone_new_gets_quiet_notes_and_an_old_library_stays_the_default() {
         let docs = crate::vfs::TestDir::new("fdl-test-docs");

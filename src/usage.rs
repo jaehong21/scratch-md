@@ -25,13 +25,14 @@ const KEEP: usize = 31;
 
 fn file() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("QUIET_APP_TELEMETRY_FILE") { return Some(PathBuf::from(p)); }
-    Some(fdl_core::app_dirs::data_local()?.join("quiet-md").join("app-usage.json"))
+    Some(fdl_core::app_dirs::data_local()?.join(fdl_core::app_dirs::DATA).join("app-usage.json"))
 }
 
 fn url() -> String { std::env::var("QUIET_TELEMETRY_URL").map(|u| u.replace("/v1/cli", "/v1/app")).unwrap_or_else(|_| URL.to_string()) }
 
 /// Whether this run may count: the switch on, and a real copy in real use.
 pub(crate) fn on() -> bool {
+    if crate::SCRATCH { return false }
     // The web: no data dir, no curl and no threads (the day's first open spawned one and the page died at start).
     if cfg!(target_family = "wasm") { return false }
     let set = |k: &str| std::env::var(k).is_ok_and(|v| !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("false"));
@@ -160,6 +161,7 @@ pub fn quitting() {
 
 /// Counts this launch; sends what grew a minute after launch, then every six hours.
 pub fn init(cx: &mut App) {
+    if crate::SCRATCH { return }
     opened();
     cx.spawn(async |cx| {
         cx.background_executor().timer(Duration::from_secs(60)).await;

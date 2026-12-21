@@ -4,6 +4,14 @@
 
 use crate::fail::{R, fail};
 
+// Only adapt built-in help. Never rewrite command output or a person's note.
+pub fn product(text: &str) -> String {
+    if !fdl_core::api::util::app_dirs::SCRATCH { return text.into() }
+    if text.starts_with("quiet telemetry ") { return "scratch telemetry status\nUsage counting is disabled in Scratch.\n".into() }
+    let text = text.split_once("quiet ships inside Quiet").map_or(text, |(head, _)| head);
+    text.replace("quiet telemetry [on|off|status]        the anonymous daily usage counts", "scratch telemetry status               usage counting is disabled").replace("quietmd://", "scratchmd://").replace("Quiet Notes", "Scratch").replace("quiet ", "scratch ").replace("Quiet ", "Scratch ")
+}
+
 pub const HELP: &str = "quiet — read, search, edit and script a Quiet library
 
   quiet ls [FOLDER] [-r] [--kind doc|md|board|table|folder] [--sort path|place|modified|created|title] [--paths]

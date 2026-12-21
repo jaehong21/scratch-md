@@ -178,7 +178,7 @@ pub fn open(s: &mut Session, a: &Args, out: &mut String) -> R<()> {
     let launched = !a.has("dry-run");
     if launched { launch(&url, focus)?; }
     *out += &if a.has("json") { format!("{}\n", json!({ "open": shown, "url": url, "launched": launched, "focus": focus })) }
-        else { format!("{} {shown} in Quiet\n{url}\n", if launched { "opening" } else { "would open" }) };
+        else { format!("{} {shown} in {}\n{url}\n", if launched { "opening" } else { "would open" }, if fdl_core::api::util::app_dirs::SCRATCH { "Scratch" } else { "Quiet" }) };
     Ok(())
 }
 
@@ -217,7 +217,7 @@ fn launch(url: &str, focus: bool) -> R<()> {
         else { std::process::Command::new("xdg-open") };
     let o = cmd.arg(url).output().map_err(|e| fail("launch", format!("could not hand the link to the system: {e}")))?;
     if !o.status.success() {
-        return Err(fail("launch", format!("the system could not open the link: {}", String::from_utf8_lossy(&o.stderr).trim())).hint("is Quiet installed? Its installer registers quietmd:// links"));
+        return Err(fail("launch", format!("the system could not open the link: {}", String::from_utf8_lossy(&o.stderr).trim())).hint(if fdl_core::api::util::app_dirs::SCRATCH { "is Scratch installed? Its installer registers scratchmd:// links" } else { "is Quiet installed? Its installer registers quietmd:// links" }));
     }
     Ok(())
 }

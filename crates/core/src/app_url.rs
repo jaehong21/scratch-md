@@ -6,7 +6,7 @@
 
 use crate::block_ref;
 
-pub const SCHEME: &str = "quietmd";
+pub const SCHEME: &str = if crate::app_dirs::SCRATCH { "scratchmd" } else { "quietmd" };
 
 /// `bg=1` on a link: show it without taking the keyboard or coming in front (`quiet open` without
 /// `--focus`, an agent showing the user a document while they type elsewhere; 2026-12-18). Not
@@ -153,7 +153,7 @@ impl std::fmt::Debug for Connection {
 impl Connection {
     pub fn parse(s: &str) -> Option<Connection> {
         let s = s.trim();
-        if let Some(rest) = s.strip_prefix("quietmd://").or_else(|| s.strip_prefix("QUIETMD://")) {
+        if let Some((_, rest)) = s.split_once("://").filter(|(scheme, _)| scheme.eq_ignore_ascii_case(SCHEME)) {
             let q = rest.split_once('?')?.1;
             let v = q.split('&').find_map(|p| p.strip_prefix("connect="))?;
             return Connection::parse(&unquery(v)?);
@@ -171,7 +171,7 @@ impl Connection {
     /// The link that carries it, to show or put in a QR code.
     pub fn link(&self) -> String { format!("{}/pair#{}", self.base, self.secret) }
     /// The same as a `quietmd://` link: a phone's camera offers to open it in Quiet.
-    pub fn app_link(&self) -> String { format!("quietmd://open?view=sync&connect={}", query(&self.link()).replace('/', "%2F")) }
+    pub fn app_link(&self) -> String { format!("{SCHEME}://open?view=sync&connect={}", query(&self.link()).replace('/', "%2F")) }
 }
 
 /// `https://host[:port]` of an address someone pasted (`/pair` or other paths dropped); `http://`
@@ -232,10 +232,10 @@ mod tests {
             Target::App,
         ] {
             let url = t.to_url();
-            assert!(url.starts_with("quietmd://open?") || t == Target::App, "{url}");
+            assert!(url.starts_with(&format!("{SCHEME}://open?")) || t == Target::App, "{url}");
             assert_eq!(Target::parse(&url), Ok(t), "{url}");
         }
-        assert_eq!(Target::parse("quietmd://open/"), Ok(Target::App));
+        assert_eq!(Target::parse(&format!("{SCHEME}://open/")), Ok(Target::App));
         // bg=1 rides on any target and is not part of it
         for t in [Target::Doc { top: Some("k".into()), doc: "d".into(), block: Some("#2~k7f2".into()), comment: None, element: None }, Target::Trash, Target::App] {
             let url = in_background(&t.to_url());
@@ -244,7 +244,7 @@ mod tests {
             assert_eq!(Target::parse(&url), Ok(t), "{url}");
         }
         assert!(!background("quietmd://open?doc=bg1") && !background("https://x/?bg=1") && !background("quietmd://open?doc=d#bg=1"));
-        assert_eq!(Target::parse("QuietMD://open/?doc=d&block=%232"), Ok(Target::Doc { top: None, doc: "d".into(), block: Some("#2".into()), comment: None, element: None }));
+        assert_eq!(Target::parse(&format!("{}://open/?doc=d&block=%232", SCHEME.to_uppercase())), Ok(Target::Doc { top: None, doc: "d".into(), block: Some("#2".into()), comment: None, element: None }));
     }
 
     #[test]
@@ -256,7 +256,7 @@ mod tests {
             "quietmd://open?view=sync&connect=nope", "quietmd://open?connect=https%3A%2F%2Fa.b%2Fpair%23qp_5k2m7q3x9w4z6v8t2r5n7p3c", "quietmd://open?view=sync&doc=d",
             "quietmd://open?view=sync&connect=quietmd%3A%2F%2Fopen%3Fview%3Dsync", "http://open?doc=d", "file:///tmp/a.md", "quietmd:open?doc=d",
             "quietmd://open?element=x", "quietmd://open?doc=d&element=a%20b", "quietmd://open?doc=d&element=", "quietmd://open?view=trash&element=x",
-        ] { assert!(Target::parse(bad).is_err(), "{bad}"); }
-        assert!(Target::parse(&format!("quietmd://open?doc={}", "a".repeat(3000))).is_err());
+        ] { assert!(Target::parse(&bad.replace("quietmd", SCHEME)).is_err(), "{bad}"); }
+        assert!(Target::parse(&format!("{SCHEME}://open?doc={}", "a".repeat(3000))).is_err());
     }
 }

@@ -160,9 +160,9 @@ pub struct Settings {
 }
 
 /// The default library's folder, in the user's Documents (`Store::default_in`).
-pub const DEFAULT_NAME: &str = "Quiet Notes";
+pub const DEFAULT_NAME: &str = if crate::app_dirs::SCRATCH { "Scratch" } else { "Quiet Notes" };
 /// What builds before 2026-11-26 named it; a library by that name stays the default.
-pub const OLD_DEFAULT_NAME: &str = "Quiet.md";
+pub const OLD_DEFAULT_NAME: &str = if crate::app_dirs::SCRATCH { DEFAULT_NAME } else { "Quiet.md" };
 
 /// `library.json`: where the library is when it isn't the default.
 #[derive(Serialize, Deserialize)]
@@ -230,7 +230,7 @@ pub fn settings_dir() -> PathBuf {
         let _ = crate::vfs::create_dir_all(&d);
         return d;
     }
-    let d = crate::app_dirs::data_local().unwrap_or_else(crate::vfs::temp_dir).join("quiet-md").join("settings");
+    let d = crate::app_dirs::data_local().unwrap_or_else(crate::vfs::temp_dir).join(crate::app_dirs::DATA).join("settings");
     if !d.fs_is_dir() { take_over(&legacy(), &d, &legacy_dir()); }
     d
 }
@@ -255,7 +255,7 @@ fn take_over(from: &Path, d: &Path, legacy: &Path) {
 
 /// The pointer to a library outside Documents (`Store::location_file`).
 pub fn location_file() -> PathBuf {
-    crate::app_dirs::data_local().unwrap_or_else(crate::vfs::temp_dir).join("quiet-md").join("library.json")
+    crate::app_dirs::data_local().unwrap_or_else(crate::vfs::temp_dir).join(crate::app_dirs::DATA).join("library.json")
 }
 
 /// Top-level folder `root`'s own themes folder (`Store::themes_dir_of`).

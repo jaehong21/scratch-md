@@ -591,8 +591,9 @@ pub fn execute(raw: Vec<String>, input: Input, out: &mut String) -> R<()> {
 }
 
 fn run(a: &mut Args, mut input: Input, out: &mut String) -> R<()> {
+    let command = if fdl_core::api::util::app_dirs::SCRATCH { "scratch" } else { "quiet" };
     if a.pos.is_empty() {
-        *out += &if a.has("version") { format!("quiet {}\n", env!("CARGO_PKG_VERSION")) } else { format!("{}\n", help::HELP) };
+        *out += &if a.has("version") { format!("{command} {}\n", env!("CARGO_PKG_VERSION")) } else { format!("{}\n", help::product(help::HELP)) };
         return Ok(());
     }
     let cmd = a.pos.remove(0);
@@ -600,13 +601,13 @@ fn run(a: &mut Args, mut input: Input, out: &mut String) -> R<()> {
         return Err(fail("usage", "--seq-auto / --no-seq-auto apply to `quiet set` only").hint("quiet set DOC#REF --seq-auto turns a heading's numbering on"));
     }
     match cmd.as_str() {
-        "help" => { *out += &help::of(a.pos.first().map(String::as_str))?; return Ok(()); }
+        "help" => { *out += &help::product(&help::of(a.pos.first().map(String::as_str))?); return Ok(()); }
         // `guide import`: a write like the others, below.
         // The version first: the guide is this `quiet`'s, whatever a skill file beside an agent says.
         "guide" | "skill" if a.pos.first().map(String::as_str) != Some("import") => { *out += &format!("quiet {}\n\n{GUIDE}", env!("CARGO_PKG_VERSION")); return Ok(()); }
-        "version" => { *out += &format!("quiet {}\n", env!("CARGO_PKG_VERSION")); if let Some(l) = usage::version_line() { *out += &format!("{l}\n"); } return Ok(()); }
+        "version" => { *out += &format!("{command} {}\n", env!("CARGO_PKG_VERSION")); if let Some(l) = usage::version_line() { *out += &format!("{l}\n"); } return Ok(()); }
         "telemetry" => { *out += &usage::command(a.pos.first().map(String::as_str))?; return Ok(()); }
-        _ if a.has("help") => { *out += &help::of(Some(&cmd))?; return Ok(()); }
+        _ if a.has("help") => { *out += &help::product(&help::of(Some(&cmd))?); return Ok(()); }
         // The sidebar's list, which may be empty: no library to open first.
         "folders" => return app_control::folders(a, out),
         // Quiet's windows, through the running app's own channel: no library to open.
