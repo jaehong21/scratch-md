@@ -33,6 +33,12 @@ Follow [Quiet’s interface language conventions](../ARCHITECTURE.md#interface-l
 
 The Scratch checks use Quiet’s key scanner on `scratch.rs` files and Rust modules under `scratch/`. They also test registered translations, placeholders and plural forms. For changes inside shared files, run `python3 tools/l10n/keys.py --missing ko` and the other language codes listed in the architecture guide, checking the changed keys. Keep shared strings in Quiet’s existing feature tables when the feature moves upstream.
 
+## Arrow shortcuts
+
+Settings → Editing → **Auto-convert arrows** is off by default and works independently of Smart punctuation. In the note body, typing `->`, `<-` or `<->` inserts →, ← or ↔. A freshly converted ← becomes ↔ when you type `>` next. Titles, code and pasted text stay as written.
+
+The `auto_arrows` tests cover saved preferences, typing, code, formatting and undo. An upstream option can replace this one if it supports all three sequences independently of Smart punctuation and preserves the saved choice.
+
 ## Updating from About
 
 Settings → About shows the Quiet base version and the first eight characters of the Scratch build commit. The installer marks a modified checkout. Opening About or pressing **Check Now** fetches commit history only from GitHub’s `jaehong21/scratch-md` main into a separate cache. The count is the number of commits reachable from that branch and missing from the build, including merged history. An unpublished build may have no comparable history. Settings → Changelog continues to show Quiet release notes.

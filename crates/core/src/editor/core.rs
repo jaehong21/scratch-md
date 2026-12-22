@@ -15,6 +15,9 @@ use unicode_segmentation::UnicodeSegmentation;
 
 #[path = "multi.rs"]
 mod multi;
+#[cfg(feature = "scratch")]
+#[path = "scratch.rs"]
+mod scratch;
 
 pub const TITLE: BlockId = BlockId(0);
 
@@ -800,6 +803,9 @@ pub struct Core {
     /// Where the caret last typed between a `$` / `$$` pair (#69): the pair
     /// becomes an equation once the caret leaves it (`equation_on_leave`).
     typed_in_equation: Option<Pos>,
+    /// Only a freshly converted `<-` can extend to `<->` on the next keystroke.
+    #[cfg(feature = "scratch")]
+    left_arrow: Option<(u64, Pos)>,
     /// An open edit group (`begin_group`): its edits are one undo step.
     group: EditGroup,
     /// The blocks whose text alone changed since some generation (`text_edits_since`).
@@ -852,6 +858,8 @@ pub struct Typing {
     pub auto_pair: bool,
     /// Straight quotes typed become curly ones, `--` a dash, `...` an ellipsis (`smart_typed`).
     pub smart_punct: bool,
+    #[cfg(feature = "scratch")]
+    pub auto_arrows: bool,
     /// `=` typed after a sum brings its answer (`calc_typed`).
     pub calc: bool,
     /// What Tab puts in a code block: 2 or 4 spaces, or 0 for a tab.
@@ -859,7 +867,7 @@ pub struct Typing {
 }
 
 impl Default for Typing {
-    fn default() -> Self { Typing { md_shortcuts: true, auto_pair: false, smart_punct: false, calc: false, code_indent: 4 } }
+    fn default() -> Self { Typing { md_shortcuts: true, auto_pair: false, smart_punct: false, #[cfg(feature = "scratch")] auto_arrows: false, calc: false, code_indent: 4 } }
 }
 
 impl Typing {
@@ -910,6 +918,8 @@ impl Core {
             markdown: false,
             typing: Typing::default(),
             typed_in_equation: None,
+            #[cfg(feature = "scratch")]
+            left_arrow: None,
             group: EditGroup(None),
             text_edits: TextEdits::default(),
             diff: DiffMemo::default(),
@@ -1783,6 +1793,10 @@ impl Core {
     pub fn insert_text(&mut self, s: &str) {
         let from = self.generation;
         let caret = self.sel.is_collapsed() && self.block_sel.is_none() && self.text_of(self.sel.head.block).is_some();
+        #[cfg(feature = "scratch")]
+        if let Some(left) = self.left_arrow && (!caret || s != ">" || left != (from, self.sel.head)) {
+            self.left_arrow = None;
+        }
         self.checkpoint(EditKind::Typing);
         self.insert_text_inner(s);
         if caret { self.note_text(from, self.sel.head.block) }
@@ -4850,6 +4864,8 @@ impl Core {
     /// word), `--` after a word a dash (`---` at a line's start is still a divider) and `...` an
     /// ellipsis. Not in code. Coalesces with the typing; ⌘Z right after brings the straight ones.
     pub fn smart_typed(&mut self, typed: &str) -> bool {
+        #[cfg(feature = "scratch")]
+        if self.typing.auto_arrows && self.arrow_typed(typed) { return true; }
         let p = self.sel.head;
         if !self.typing.smart_punct || !self.sel.is_collapsed() || !matches!(typed, "\"" | "'" | "-" | ".") || p.block == TITLE || self.code_at(p.block, p.offset) { return false; }
         let Some(t) = self.text_of(p.block) else { return false };
@@ -6776,6 +6792,52 @@ mod tests {
         assert!(!c.calc_typed("="), "a selection is not a caret");
         type_like_view(&mut c, "=");
         assert_eq!(text(&c, b), "3*4=12");
+    }
+
+    #[cfg(feature = "scratch")]
+    #[test]
+    fn auto_arrows_while_typing() {
+        let mut c = doc("<title>T</title><p></p><p><b>시작끝</b></p>");
+        let (a, b) = (id(&c, 1), id(&c, 2));
+        c.sel = Selection::caret(Pos::new(a, 0));
+        c.typing.smart_punct = true;
+        type_like_view(&mut c, "-> <- <-> ...");
+        assert_eq!(c.text_of(a).unwrap().text, "-> <- <-> …");
+        c.typing.smart_punct = false;
+        c.typing.auto_arrows = true;
+        c.sel = Selection::caret(Pos::new(b, "시작".len()));
+        type_like_view(&mut c, "-><-");
+        assert_eq!(c.text_of(b).unwrap().text, "시작→←끝");
+        type_like_view(&mut c, "><-...");
+        assert_eq!(c.text_of(b).unwrap().text, "시작→↔←...끝");
+        assert_eq!(c.sel.head, Pos::new(b, "시작→↔←...".len()));
+        assert!(c.text_of(b).unwrap().runs.iter().all(|r| r.marks.bold));
+        assert!(c.undo());
+        assert_eq!(c.text_of(b).unwrap().text, "시작끝");
+        assert!(c.redo());
+        assert_eq!(c.text_of(b).unwrap().text, "시작→↔←...끝");
+    }
+
+    #[cfg(feature = "scratch")]
+    #[test]
+    fn auto_arrows_leave_literal_text_and_code_alone() {
+        let mut c = doc("<title>T</title><p>←</p><p><code>ab</code></p><pre><code></code></pre>");
+        c.typing.auto_arrows = true;
+        c.typing.smart_punct = true;
+        c.typing.auto_pair = true;
+        for (block, offset, want) in [(TITLE, 1, "T-><-<->"), (id(&c, 2), 1, "a-><-<->b"), (id(&c, 3), 0, "-><-<->")] {
+            c.sel = Selection::caret(Pos::new(block, offset));
+            type_like_view(&mut c, "-><-<->");
+            assert_eq!(c.text_of(block).unwrap().text, want);
+        }
+        let b = id(&c, 1);
+        c.sel = Selection::caret(Pos::new(b, "←".len()));
+        type_like_view(&mut c, "> `a->b` <-> ...");
+        assert_eq!(c.text_of(b).unwrap().text, "←> a->b ↔ …");
+        type_like_view(&mut c, " <-x");
+        c.backspace();
+        type_like_view(&mut c, ">");
+        assert!(c.text_of(b).unwrap().text.ends_with(" ←>"));
     }
 
     #[test]
