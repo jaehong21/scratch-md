@@ -33,6 +33,12 @@ Follow [Quiet’s interface language conventions](../ARCHITECTURE.md#interface-l
 
 The Scratch checks use Quiet’s key scanner on `scratch.rs` files and Rust modules under `scratch/`. They also test registered translations, placeholders and plural forms. For changes inside shared files, run `python3 tools/l10n/keys.py --missing ko` and the other language codes listed in the architecture guide, checking the changed keys. Keep shared strings in Quiet’s existing feature tables when the feature moves upstream.
 
+## Arrow shortcuts
+
+Settings → Editing → **Auto-convert arrows** is off by default and works independently of Smart punctuation. In the note body, typing `->`, `<-` or `<->` inserts →, ← or ↔. A freshly converted ← becomes ↔ when you type `>` next. Titles, code and pasted text stay as written.
+
+The `auto_arrows` tests cover saved preferences, typing, code, formatting and undo. An upstream option can replace this one if it supports all three sequences independently of Smart punctuation and preserves the saved choice.
+
 ## Reusing quick notes
 
 In Settings → Editing → Quick notes, set **When a note already exists** to **Open existing note**. Use `YYYY.MM.DD` for a daily note or `[Inbox]` for a single inbox. The global shortcut and New Note Window both use the selected folder and expanded subfolder. The default **Create a new note** keeps numbered copies. An empty name format always creates a new note.

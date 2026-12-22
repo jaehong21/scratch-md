@@ -942,6 +942,9 @@ impl SettingsView {
                     switch("pref-auto-pair", p.auto_pair).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.auto_pair = !p.auto_pair, cx)))).into_any_element(),
                 row(tr("智能标点", "Smart punctuation"), desc(tr("直引号变成弯引号，-- 变成破折号 —，... 变成省略号 …，代码里保持原样。", "Straight quotes become curly ones, -- an em dash —, ... an ellipsis …; code stays as typed.")),
                     switch("pref-smart-punct", p.smart_punct).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.smart_punct = !p.smart_punct, cx)))).into_any_element(),
+                #[cfg(all(feature = "scratch", target_os = "macos"))]
+                row(tr("自动转换箭头", "Auto-convert arrows"), desc(tr("输入 ->、<- 和 <-> 时分别转换为 →、← 和 ↔，代码里保持原样。", "Typing ->, <- and <-> produces →, ← and ↔. Code stays as typed.")),
+                    switch("pref-auto-arrows", p.auto_arrows).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.auto_arrows = !p.auto_arrows, cx)))).into_any_element(),
                 row(tr("输入算式得出结果", "Work out sums"), desc(tr("在算式后面输入 = 时补上结果，如 3.14*2.5+144^0.5=。支持加减乘除、乘方（开方写 ^0.5 或 √）和括号，代码里不算。", "Typing = after a sum adds its answer, as in 3.14*2.5+144^0.5=. Takes + - * /, powers (a root is ^0.5 or √) and brackets; not in code.")),
                     switch("pref-calc", p.calc).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.calc = !p.calc, cx)))).into_any_element(),
             ].into_iter().chain(crate::agent_panel::live_context_setting(cx.platform_info().is_mac()).map(|(name, says)| row(name, Some(says),

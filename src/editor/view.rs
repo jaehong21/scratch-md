@@ -4155,6 +4155,8 @@ impl Editor {
             md_shortcuts: p.md_shortcuts,
             auto_pair: p.auto_pair,
             smart_punct: p.smart_punct,
+            #[cfg(feature = "scratch")]
+            auto_arrows: crate::SCRATCH && p.auto_arrows,
             calc: p.calc,
             code_indent: match p.code_indent.as_str() { "2" => 2, "tab" => 0, _ => 4 },
         };
