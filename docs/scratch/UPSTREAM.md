@@ -12,6 +12,7 @@ From the Scratch checkout, check `git remote -v` first. Origin must be `jaehong2
 git remote add -t main upstream https://github.com/s1dashu/quiet-md.git
 git remote set-url --push upstream DISABLED
 git config --local remote.pushDefault origin
+gh repo set-default jaehong21/scratch-md
 git config --local rerere.enabled true
 git config --local rerere.autoUpdate false
 git config --local merge.conflictStyle zdiff3
