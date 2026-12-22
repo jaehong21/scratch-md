@@ -1,0 +1,51 @@
+# Scratch features and fixes
+
+This page tracks where Scratch differs from Quiet. Shared features follow the Quiet revision merged into Scratch.
+
+| Area | What Scratch changes | Where to check |
+|---|---|---|
+| [Arrow shortcuts](#arrow-shortcuts) | Convert typed arrows independently of Smart punctuation. | [Typing tests](../../crates/core/src/editor/core.rs) and [preferences](../../src/prefs.rs) |
+| [Quick notes](#reusing-quick-notes) | Reopen a daily note or inbox without making numbered copies. | [File matching and preferences](../../src/app/quick_note/scratch.rs) and the window check below |
+| [About](#updating-from-about) | Check and build a specific commit from Scratch main. | [Update tests](../../src/update/scratch.rs) and [bundle checks](../../scripts/scratch/check.sh) |
+| [Fork contracts](#fork-contracts) | Keep the app, notes, credentials and CLI separate from Quiet. Disable usage and crash reporting. | [Paths and URLs](../../crates/core/tests/scratch.rs) and [bundle and CLI checks](../../scripts/scratch/check.sh) |
+
+Update the relevant entry in the same change as each Scratch feature or fix. For a new difference, add a row and describe the use case, expected behavior, regression check and when Quiet could replace the patch. For a bug fix, include the steps that used to trigger it. Use a [temporary library](README.md#test-isolation) for every check.
+
+During an [upstream sync](UPSTREAM.md#review-the-merge), remove an entry only after verifying that Quiet covers the same behavior without the local patch. Keep the regression test and record the upstream commit in the sync PR.
+
+## Arrow shortcuts
+
+Settings → Editing → **Auto-convert arrows** is off by default and works independently of Smart punctuation. In the note body, typing `->`, `<-` or `<->` inserts →, ← or ↔. A freshly converted ← becomes ↔ when you type `>` next. Titles, code and pasted text stay as written.
+
+The `auto_arrows` tests cover saved preferences, typing, code, formatting and undo. An upstream option can replace this one if it supports all three sequences independently of Smart punctuation and preserves the saved choice.
+
+## Reusing quick notes
+
+In Settings → Editing → Quick notes, set **When a note already exists** to **Open existing note**. Use `YYYY.MM.DD` for a daily note or `[Inbox]` for a single inbox. The global shortcut and New Note Window both use the selected folder and expanded subfolder. The default **Create a new note** keeps numbered copies. An empty name format always creates a new note.
+
+Scratch looks for the unnumbered Markdown or XML file. If both exist, Quick new decides which one to open. A reopened note starts at the end of the text. An open tab comes forward with its editing position intact. Remove empty notes on close applies only to notes created by that window.
+
+Run `scripts/scratch/check.sh`, then in a disposable library open a named quick note twice, close it and open it again. Check that the same window comes forward on the second request and that typing after reopening appends to the single file. An upstream option with the same folder, filename and window behavior can replace this feature.
+
+## Updating from About
+
+Settings → About shows the Quiet base version and the first eight characters of the Scratch build commit. The installer marks a modified checkout. Opening About or pressing **Check Now** fetches commit history only from GitHub’s `jaehong21/scratch-md` main into a separate cache. The count is the number of commits reachable from that branch and missing from the build, including merged history. An unpublished build may have no comparable history. Settings → Changelog continues to show Quiet release notes.
+
+**Update Scratch** builds the displayed revision locally and restarts when ready. **Switch to main** does the same for a build outside main. Both run the installer from the fork’s source, so use them only while you trust that repository. The app must be running from `/Applications/Scratch.app` with the local build tools and signing identity available. The first release build can take several minutes. You can keep editing during the build.
+
+A temporary shallow clone leaves developer branches and edits alone. If main moved before cloning, check again. Before quitting, Scratch checks the signed bundle’s ID, revision and signing team, then uses the usual save flow. The macOS helper waits for exit, swaps the bundle and reopens it. Build failures leave the current app running. See `~/Library/Logs/scratch-md/update.log` for build output. Git history and Cargo artifacts under `~/Library/Caches/scratch-md/builds` can be removed while Scratch is closed.
+
+The Scratch checks exercise an isolated Git history, failed fetches, the install location guard and signed revision metadata. Quiet’s release updater could replace this path only if it supported local builds of the fork by commit.
+
+## Fork contracts
+
+| Surface | Scratch behavior to preserve |
+|---|---|
+| macOS | Scratch.app, bundle ID `com.jaehong21.scratch`, URL scheme `scratchmd://`. Keep the existing artwork until the branding pass. |
+| Notes | Default `~/Documents/Scratch`. No automatic adoption of Quiet.md or Quiet Notes. Preserve the compatible `.quiet` on-disk format inside a library. Opening an existing folder explicitly edits its real files. |
+| Local state | Settings, folder list, recovery, device and cloud state under `~/Library/Application Support/scratch-md`. Separate caches, logs in `~/Library/Logs/scratch-md` and window-control scope. |
+| Credentials | Keychain services `com.jaehong21.scratch.cloud` and `com.jaehong21.scratch.feishu`. No import of Quiet credentials. |
+| Updates and reporting | User-initiated Scratch builds in About. No Quiet update, rollback, forced-update polling, old-bundle cleanup, app or CLI usage reporting, or crash uploads. Network features such as cloud sync, remote images and font downloads still use upstream providers when used. |
+| CLI | `/Applications/Scratch.app/Contents/MacOS/scratch` uses the app's data and URL scheme. Settings → Agent can create `~/.local/bin/scratch` if free. Never replace `quiet`. Upstream guides and some strings still mention Quiet. Use `scratch` for this library. |
+
+Keep these boundaries across upstream merges. If Quiet adds a way to configure them, verify each affected row before replacing local code. The automated checks cover the bundle identity, paths, URL handling, CLI operations and usage files. Review changes to Keychain services, crash uploads and updater entry points separately.
