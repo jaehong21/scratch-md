@@ -1316,9 +1316,14 @@ impl SettingsView {
                 field("quick-note-path", &self.quick_path_field)).into_any_element(),
             row(tr("名称格式", "Name format"), desc(tr("新快速笔记的标题：YYYY 年、MM 月、DD 日、HH 时、mm 分、ss 秒，方括号里的文字原样保留。留空则不命名。", "The title a new quick note gets: YYYY year, MM month, DD day, HH hour, mm minute, ss second; text in [brackets] stays as written. Empty: untitled.")),
                 field("quick-note-name", &self.quick_name_field)).into_any_element(),
-            row(tr("关闭时删除空白笔记", "Remove empty notes on close"), desc(tr("什么都没写就关掉的快速笔记移到回收站。", "A quick note closed with nothing written in it goes to the Trash.")),
-                switch("pref-quick-drop-empty", drop_empty).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.quick_note_drop_empty = !p.quick_note_drop_empty, cx)))).into_any_element(),
         ]);
+        if crate::SCRATCH {
+            let choices = vec![tr("新建笔记", "Create a new note"), tr("打开已有笔记", "Open existing note")];
+            rows.push(row(pref_title("quick-note-existing"), desc(tr("仅匹配同一文件夹中的同名笔记。名称格式留空时始终新建。", "Only notes with the same name in this folder match. A blank name format always creates a new note.")),
+                self.select("quick-note-existing", choices, usize::from(prefs().quick_note_reuse), |w, i, cx| w.set_pref(|p| p.quick_note_reuse = i == 1, cx), cx)).into_any_element());
+        }
+        rows.push(row(tr("关闭时删除空白笔记", "Remove empty notes on close"), desc(tr("什么都没写就关掉的快速笔记移到回收站。", "A quick note closed with nothing written in it goes to the Trash.")),
+            switch("pref-quick-drop-empty", drop_empty).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.quick_note_drop_empty = !p.quick_note_drop_empty, cx)))).into_any_element());
         rows
     }
 
