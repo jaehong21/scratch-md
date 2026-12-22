@@ -41,6 +41,9 @@
 //! enables the check in unsigned builds, and allows http and any host). The public key can be replaced at
 //! build time with `QUIET_MD_UPDATE_PUBKEY`.
 
+#[cfg(all(feature = "scratch", target_os = "macos"))]
+pub(crate) mod scratch;
+
 use gpui::*;
 use serde::Deserialize;
 use std::collections::HashMap;

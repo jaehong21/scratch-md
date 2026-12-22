@@ -10,7 +10,27 @@ use std::path::Path;
 #[path = "src/l10n/strings/mod.rs"]
 mod strings;
 
+// Cargo also builds Scratch directly and from linked worktrees. Watch the ref as
+// well as HEAD so a new commit with no source changes still changes About.
+fn scratch_revision() {
+    fn git(args: &[&str]) -> Option<String> {
+        let out = std::process::Command::new("git").args(args).output().ok()?;
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    }
+    for name in [Some("HEAD".into()), git(&["symbolic-ref", "-q", "HEAD"]), Some("packed-refs".into())].into_iter().flatten() {
+        if let Some(path) = git(&["rev-parse", "--git-path", &name]) && Path::new(&path).exists() {
+            println!("cargo:rerun-if-changed={path}");
+        }
+    }
+    // install.sh supplies the exact revision, including local modifications.
+    println!("cargo:rerun-if-env-changed=SCRATCH_REVISION");
+    if let Some(rev) = std::env::var("SCRATCH_REVISION").ok().or_else(|| git(&["rev-parse", "--verify", "HEAD"])) {
+        println!("cargo:rustc-env=SCRATCH_REVISION={rev}");
+    }
+}
+
 fn main() {
+    if std::env::var_os("CARGO_FEATURE_SCRATCH").is_some() { scratch_revision(); }
     // `cfg(mobile)`: a phone or tablet build (iOS, Android), for what both have in common.
     println!("cargo::rustc-check-cfg=cfg(mobile)");
     if matches!(std::env::var("CARGO_CFG_TARGET_OS").as_deref(), Ok("ios" | "android")) { println!("cargo::rustc-cfg=mobile"); }

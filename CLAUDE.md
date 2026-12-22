@@ -4,5 +4,6 @@ Personal macOS fork of Quiet. Read README.md, docs/ARCHITECTURE.md and [Quiet's 
 
 - `origin/main` is Scratch. `upstream/main` is read-only Quiet. Keep sync PRs separate and preserve ancestry with a merge commit. See [the sync runbook](docs/scratch/UPSTREAM.md).
 - Build with `--features scratch`. Use [Scratch's scripts and checks](docs/scratch/README.md). Keep upstream edits small and document fork-only behavior there.
+- Integrate all new or changed Scratch UI text, including errors, with [Quiet’s i18n system](docs/ARCHITECTURE.md#interface-languages). Use `l10n::tr`, `localized_format!` and `localized_count!` at render time. Reuse existing keys or add all eight translations to `src/l10n/strings/scratch.rs` following `docs/l10n/`. Avoid per-language branches. Verify all ten languages with the Scratch checks.
 - Use a temporary `QUIET_MD_HOME` for tests. Never touch real Scratch or Quiet libraries. Do not run rustfmt.
 - Commit, push, install or publish only when requested. Keep AGENTS.md and CLAUDE.md identical.
