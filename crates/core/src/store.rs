@@ -632,14 +632,44 @@ impl PreviewLoad {
     }
 }
 
-/// What `MarkdownLoad::run` read: the text, as the baseline, and the parsed page.
-pub struct ReadMarkdown { path: PathBuf, text: String, doc: Document }
+/// What `MarkdownLoad::run` read: the text, as the baseline, and the parsed page: of a big
+/// one, its first part, with the whole on its way (`rest`).
+pub struct ReadMarkdown { path: PathBuf, text: String, doc: Document, rest: Option<MarkdownRest> }
+
+/// A Markdown file this big opens in two parts (`markdown::split_point`): its first part shows
+/// and takes typing at once, the whole is parsed meanwhile (a 50 MB file took ~0.7 s to parse, its
+/// first screen waiting for it).
+pub const PROGRESSIVE_BYTES: usize = 4 << 20;
+/// How much the first part holds at least.
+#[cfg(not(target_family = "wasm"))]
+const FIRST_PART: usize = 256 << 10;
+
+/// The whole of a page opened from its first part, being parsed on another thread.
+pub struct MarkdownRest(std::sync::mpsc::Receiver<Document>);
+
+impl MarkdownRest {
+    /// The page, parsed whole, once it is; None while it isn't (`wait`: until it is).
+    pub fn take(&self, wait: bool) -> Option<Document> { if wait { self.0.recv().ok() } else { self.0.try_recv().ok() } }
+}
+
+impl ReadMarkdown {
+    /// How many top-level blocks the first part has, of a page read in two parts.
+    pub fn first_part(&self) -> Option<usize> { self.rest.as_ref().map(|_| self.doc.blocks.len()) }
+}
 
 impl MarkdownLoad {
     pub fn run(self) -> Result<ReadMarkdown> {
         let text = crate::vfs::read_to_string(&self.path)?;
+        #[cfg(not(target_family = "wasm"))]
+        if text.len() >= PROGRESSIVE_BYTES && let Some(at) = crate::markdown::split_point(&text, FIRST_PART) {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (whole, title, base) = (text.clone(), self.title.clone(), self.base.clone());
+            std::thread::Builder::new().name("markdown-rest".into()).spawn(move || { let _ = tx.send(crate::markdown::parse_file(&whole, &title, base.as_deref())); })?;
+            let doc = crate::markdown::parse_file(&text[..at], &self.title, self.base.as_deref());
+            return Ok(ReadMarkdown { path: self.path, text, doc, rest: Some(MarkdownRest(rx)) })
+        }
         let doc = crate::markdown::parse_file(&text, &self.title, self.base.as_deref());
-        Ok(ReadMarkdown { path: self.path, text, doc })
+        Ok(ReadMarkdown { path: self.path, text, doc, rest: None })
     }
 }
 
@@ -2390,15 +2420,34 @@ impl Store {
 
     /// `load_for_edit` for a page `MarkdownLoad::run` read and parsed: what it takes from the
     /// library, and the baseline it was read at. An error when the page has gone or moved since.
-    pub fn finish_markdown_load(&self, id: &str, read: ReadMarkdown, shared: bool) -> Result<Document> {
+    /// `wait`: the whole page, never its first part (`MarkdownRest`); otherwise a page opened from
+    /// its first part comes with the rest on its way, for `finish_markdown_rest`, where nothing
+    /// else reads the page meanwhile (not `shared`, no comments kept beside it).
+    pub fn finish_markdown_load(&self, id: &str, read: ReadMarkdown, shared: bool, wait: bool) -> Result<(Document, Option<MarkdownRest>)> {
         anyhow::ensure!(self.index.contains_key(id) && self.path(id) == read.path, "文档在读取时被移动或删除了");
-        let doc = self.markdown_after_parse(id, &read.text, read.doc);
+        let ReadMarkdown { text, doc, rest, .. } = read;
+        let (doc, rest) = match rest {
+            Some(r) if wait || shared || !self.comment_files(id).is_empty() => (r.take(true).unwrap_or(doc), None),
+            r => (doc, r),
+        };
+        let doc = self.markdown_after_parse(id, &text, doc);
         if !shared {
             #[cfg(not(target_family = "wasm"))]
-            if let Some(job) = self.reads_as_job(id, &read.text, &doc) { let _ = std::thread::Builder::new().name("reads-as".into()).spawn(job); }
-            self.loaded.borrow_mut().insert(id.to_string(), read.text); self.written.borrow_mut().remove(id);
+            if rest.is_none() && let Some(job) = self.reads_as_job(id, &text, &doc) { let _ = std::thread::Builder::new().name("reads-as".into()).spawn(job); }
+            self.loaded.borrow_mut().insert(id.to_string(), text); self.written.borrow_mut().remove(id);
         }
-        Ok(doc)
+        Ok((doc, rest))
+    }
+
+    /// `finish_markdown_load` for the whole of a page opened from its first part (`MarkdownRest`):
+    /// as the library opens it, for `Editor::take_rest`.
+    pub fn finish_markdown_rest(&self, id: &str, doc: Document) -> Document {
+        let loaded = self.loaded.borrow();
+        let text = loaded.get(id).map_or("", String::as_str);
+        let doc = self.markdown_after_parse(id, text, doc);
+        #[cfg(not(target_family = "wasm"))]
+        if let Some(job) = self.reads_as_job(id, text, &doc) { let _ = std::thread::Builder::new().name("reads-as".into()).spawn(job); }
+        doc
     }
 
     /// Where the pages `links` names are, as `id`'s Markdown file writes its mentions: relative to
@@ -3712,12 +3761,10 @@ impl Store {
     /// A live Markdown editor writes its current body even after an external save.
     pub fn save_editor(&mut self, id: &str, doc: &Document) -> Result<Meta> { self.save_editor_since(id, doc, None) }
 
-    /// `save_editor` for edits made since `since` (the oldest unsaved one): the last editor wins only
-    /// over a change made while it was edited. One already on disk before (#497: written while a big
-    /// page was read, a window that missed the system's report) was never taken in: it is not
-    /// written over, as a DocxXML page's is not (保存失败: 重试, 另存副本, 重新载入).
+    /// A live window can show the two versions and let the user resolve the conflict.
+    /// Non-interactive saves without an edit session keep the previous version in history.
     pub fn save_editor_since(&mut self, id: &str, doc: &Document, since: Option<web_time::SystemTime>) -> Result<Meta> {
-        let _ = since;
+        let interactive = since.is_some() || self.name_later.get().is_some();
         let _lock = self.begin_write()?;
         self.ensure_unlocked(id)?;
         // Changed outside since the editor read it (an agent, a script, another app): neither side
@@ -3725,32 +3772,46 @@ impl Store {
         // where both changed the same blocks the editor's stay and a conflict record keeps theirs
         // for the bar (用对方的 / 都保留); the text on disk is kept as a version, as is the base.
         // The editor takes up the merge from `take_outside_merge`.
-        if let Some(meta) = self.merge_outside(id, doc)? { return Ok(meta) }
+        if let Some(meta) = self.merge_outside(id, doc, interactive)? { return Ok(meta) }
         if !self.is_markdown(id) { return self.save_now(id, doc) }
         let disk = self.read_doc_text(id)?;
         self.write_doc_against(id, doc, Some(disk), true)
     }
 
     /// `save_editor_since`'s merge, when the file changed outside since it was read.
-    fn merge_outside(&mut self, id: &str, doc: &Document) -> Result<Option<Meta>> {
+    fn merge_outside(&mut self, id: &str, doc: &Document, interactive: bool) -> Result<Option<Meta>> {
         if self.kind(id) != DocKind::Doc || self.is_read_only_file(id) { return Ok(None) }
         let Some(base) = self.loaded.borrow().get(id).cloned() else { return Ok(None) };
         let disk = self.read_doc_text(id)?;
         if base == disk || self.serialize_doc(id, doc, Some(&disk)) == disk { return Ok(None) }
-        let (Ok(b), Ok(t)) = (self.parse_doc(id, &base), self.parse_doc(id, &disk)) else { return Ok(None) };
+        // A truncated or unreadable external write cannot be safely merged.
+        let b = self.parse_doc(id, &base)?;
+        let t = self.parse_doc(id, &disk)?;
         let (merged, regions) = match crate::merge::merge3(&b, doc, &t) {
             crate::merge::Merge::Clean(d) => (d, vec![]),
             crate::merge::Merge::Conflicts { merged, regions } => (merged, regions),
         };
+        // A second external write during the merge invalidates its result.
+        anyhow::ensure!(self.read_doc_text(id)? == disk, "文件已在别处被修改，未覆盖磁盘内容。请另存副本或重新打开文件");
         self.keep_version(id, &base, true, false);
         self.loaded.borrow_mut().insert(id.to_string(), disk.clone());
         self.written.borrow_mut().insert(id.to_string(), false);
         let by = self.outside_author(id);
-        // Nobody known (another Quiet on this computer, an editor): one person's edits one after the
-        // other, the later — this save — taking the blocks both changed, no bar (cloud-sync.md §6.5.1);
-        // the text it replaces is a version to take back. An agent's change is the person's to weigh.
-        let regions = if !regions.is_empty() && by == "另一个程序" { self.record_previous(id, disk.as_bytes(), true); vec![] } else { regions };
-        let meta = self.write_doc_against(id, &merged, Some(disk.clone()), false)?;
+        // A file watcher cannot rule out concurrent writes (#834). Keep the
+        // external text in history even if the conflict is subsequently dismissed.
+        let mut regions = regions;
+        if !regions.is_empty() && by == "另一个程序" {
+            self.record_previous(id, disk.as_bytes(), true);
+            if !interactive { regions.clear(); }
+        }
+        let meta = match self.write_doc_against(id, &merged, Some(disk.clone()), false) {
+            Ok(meta) => meta,
+            Err(e) => {
+                // A retry still has to merge against the editor's original base.
+                self.loaded.borrow_mut().insert(id.to_string(), base);
+                return Err(e)
+            }
+        };
         #[cfg(not(target_family = "wasm"))]
         if !regions.is_empty() {
             let rel = self.index.get(id).map(|m| m.rel.clone()).unwrap_or_default();
@@ -6048,6 +6109,30 @@ mod tests {
     /// #531: a heading, a list item and a code block folded in a library Markdown file are folded
     /// after reopening, the file keeping its bytes; of two headings that say the same, the one
     /// folded; a heading whose text another editor changed opens again, the others stay folded.
+    #[test]
+    fn big_markdown_opens_from_its_first_part() {
+        let lib = Lib::new("md-first-part");
+        let chunk = "# Part\n\nText *here*.\n\n- a\n- b\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```\n# code\n```\n\n";
+        let text = chunk.repeat(PROGRESSIVE_BYTES / chunk.len() + 1);
+        let s = lib.open();
+        crate::vfs::write(lib.0.join("Big.md"), &text).unwrap();
+        drop(s);
+        let mut s = lib.open();
+        let id = s.list().into_iter().find(|e| e.title == "Big").unwrap().id;
+        let whole = s.load_for_edit(&id, false).unwrap();
+        let same = |a: &[crate::model::Block], b: &[crate::model::Block]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| crate::model::same_but_ids(x, y));
+        let read = s.markdown_load(&id).unwrap().run().unwrap();
+        let n = read.first_part().expect("read in two parts");
+        let (first, rest) = s.finish_markdown_load(&id, read, false, false).unwrap();
+        assert!(first.blocks.len() == n && n < whole.blocks.len() / 4, "{n} of {}", whole.blocks.len());
+        assert!(same(&first.blocks, &whole.blocks[..n]));
+        let rest = s.finish_markdown_rest(&id, rest.expect("the rest on its way").take(true).unwrap());
+        assert!(same(&rest.blocks, &whole.blocks), "the rest is the whole page");
+        // shared, or waited for: the whole page at once
+        let (all, rest) = s.finish_markdown_load(&id, s.markdown_load(&id).unwrap().run().unwrap(), false, true).unwrap();
+        assert!(rest.is_none() && same(&all.blocks, &whole.blocks));
+    }
+
     #[test]
     fn markdown_folds_survive_reopening() {
         use crate::model::BlockKind;

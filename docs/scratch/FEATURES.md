@@ -23,9 +23,16 @@ The `auto_arrows` tests cover saved preferences, typing, code, formatting and un
 
 In Settings → Editing → Quick notes, set **When a note already exists** to **Open existing note**. Use `YYYY.MM.DD` for a daily note or `[Inbox]` for a single inbox. The global shortcut and New Note Window both use the selected folder and expanded subfolder. The default **Create a new note** keeps numbered copies. An empty name format always creates a new note.
 
-Scratch looks for the unnumbered Markdown or XML file. If both exist, Quick new decides which one to open. A reopened note starts at the end of the text. An open tab comes forward with its editing position intact. Remove empty notes on close applies only to notes created by that window.
+Scratch looks for the unnumbered Markdown or XML file. If both exist, Quick new decides which one to open. A reopened note starts at the end of the text. For a large Markdown file, Scratch waits for the whole note before positioning the caret so new text cannot land at the end of the first chunk. An open tab comes forward with its editing position intact. Remove empty notes on close applies only to notes created by that window.
 
-Run `scripts/scratch/check.sh`, then in a disposable library open a named quick note twice, close it and open it again. Check that the same window comes forward on the second request and that typing after reopening appends to the single file. An upstream option with the same folder, filename and window behavior can replace this feature.
+Run `scripts/scratch/check.sh`, then in a disposable library open a named quick note twice, close it and open it again. Check that the same window comes forward on the second request and that typing after reopening appends to the single file. An upstream option can replace this feature if it preserves the folder, filename and window behavior and appends at the true end of large notes.
+
+For the [large-note regression test](../../scripts/scratch/quick-note.py), run the following from the repository root. It opens a temporary inbox twice, checks that only one quick note window exists, then closes and reopens it. Both edits must appear at the end of the same file.
+
+```sh
+cargo build --locked --profile quick --features scratch,devtools --bin quiet_md
+python3 scripts/scratch/quick-note.py
+```
 
 ## Updating from About
 
