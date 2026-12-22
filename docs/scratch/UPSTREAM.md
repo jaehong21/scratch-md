@@ -75,7 +75,7 @@ git diff --cached MERGE_HEAD -- crates/core/src/app_url.rs
 
 Even after a clean merge, review storage migrations, network calls, new state paths, updater entry points, Keychain services, dependencies, signing scripts and workflows. Keep the root Scratch README notice. When upstream changes its agent rules, review them into [QUIET.md](QUIET.md) and keep our short root files identical.
 
-Run `scripts/scratch/check.sh` and the applicable [upstream checks](QUIET.md) with a temporary library. Repeat any baseline check with the same inputs in a fresh temporary directory. Investigate unexpected changes in the output even if the build passes. Exercise any affected [Scratch behavior](README.md#fork-contracts) the checks miss. If you find a regression, add a test that catches it before the next sync. [Forca's postmortem](https://whitepapers.exowatt.com/papers/forca) shows how an untested feature disappeared during a merge.
+Run `scripts/scratch/check.sh` and the applicable [upstream checks](QUIET.md) with a temporary library. Repeat any baseline check with the same inputs in a fresh temporary directory. Investigate unexpected changes in the output even if the build passes. Review affected entries in [Scratch features and fixes](FEATURES.md), run any manual checks they describe and update the entries for patches replaced by Quiet. If you find a regression, add a test that catches it before the next sync. [Forca's postmortem](https://whitepapers.exowatt.com/papers/forca) shows how an untested feature disappeared during a merge.
 
 ## Land and install
 

@@ -1,4 +1,4 @@
-> **Scratch** is a personal macOS fork of [Quiet](https://github.com/s1dashu/quiet-md). See [local build and installation](docs/scratch/README.md) and [upstream sync](docs/scratch/UPSTREAM.md). Downloads and instructions below are for upstream Quiet.
+> **Scratch** is a personal macOS fork of [Quiet](https://github.com/s1dashu/quiet-md). See [local build and installation](docs/scratch/README.md), [Scratch features and fixes](docs/scratch/FEATURES.md) and [upstream sync](docs/scratch/UPSTREAM.md). Downloads and instructions below are for upstream Quiet.
 
 <h1 align="center">Quiet</h1>
 
