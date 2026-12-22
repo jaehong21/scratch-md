@@ -500,6 +500,8 @@ pub struct Workspace {
     /// The note this 快速笔记 window made, and the title it was given: closed
     /// as it was made, it goes to the 回收站 (设置 › 关闭时删除空白笔记).
     quick_made: Option<(String, String)>,
+    /// Open this quick note at the end, even if the file loads asynchronously.
+    quick_resume: Option<String>,
     /// The page 设置 was opened from, where 返回 goes back to.
     pub settings_from: View,
     /// A phone's way back (「‹」 and the edge swipe).
@@ -841,6 +843,7 @@ impl Workspace {
             quick_note: quick,
             frame,
             quick_made: None,
+            quick_resume: None,
             settings_from: View::Default,
             phone_nav: Default::default(),
             phone: Default::default(),
@@ -1307,9 +1310,13 @@ impl Workspace {
             editor.update(cx, |e, cx| e.receive_document(&core, cx));
         }
         // 阅读位置: back to where this document was left, on its first frame.
-        let top = self.store.scroll_top(id);
-        let caret = self.saved_caret(id);
-        editor.update(cx, |e, _| { e.restore_top = top; if let Some(c) = caret { e.put_caret(c) } });
+        if self.quick_resume.take().as_deref() == Some(id) {
+            editor.update(cx, |e, cx| e.go_to_end(window, cx));
+        } else {
+            let top = self.store.scroll_top(id);
+            let caret = self.saved_caret(id);
+            editor.update(cx, |e, _| { e.restore_top = top; if let Some(c) = caret { e.put_caret(c) } });
+        }
         self.editor_sub = Some(cx.subscribe_in(&editor, window, |this, ed, ev: &EditorEvent, window, cx| match ev {
             // a tab behind (tabs.rs): only what touches the library is the window's
             EditorEvent::LibraryChanged | EditorEvent::NoteSaved(_) => this.library_event(ev, cx),
@@ -1417,16 +1424,23 @@ impl Workspace {
     /// else the first open top-level folder; there in its 子文件夹, named by the 名称格式.
     fn new_quick_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let p = crate::prefs::prefs();
-        let now = crate::time::now();
+        let (path, title) = quick_note::destination(&p, crate::time::now());
+        if crate::SCRATCH && p.quick_note_reuse && !title.trim().is_empty() {
+            if self.store.loading() { self.entries.set(self.store.list()); }
+            if let Some(id) = quick_note::scratch::existing(&self.store, &path, &title) {
+                self.quick_resume = Some(id.clone());
+                self.reveal_in_tree(&id, cx);
+                self.open(&id, window, cx);
+                return
+            }
+        }
         let top = self.store.quick_note_folder().map(|k| crate::shared_store::top_row(&k));
-        let path: Vec<String> = p.quick_note_path.split(['/', '\\']).map(str::trim).filter(|s| !matches!(*s, "" | "." | "..")).map(|s| crate::time::expand_date(s, now)).collect();
         let parent = if path.is_empty() { top } else {
             self.store.folder_at(top.as_deref(), &path.iter().map(String::as_str).collect::<Vec<_>>()).unwrap_or_else(|e| {
                 crate::logging::write(&format!("Could not make the quick note folder {}: {e:#}", p.quick_note_path));
                 top
             })
         };
-        let title = crate::time::expand_date(p.quick_note_name.trim(), now);
         self.create_titled(self.quick_markdown(parent.as_deref()), parent, title.clone(), window, cx);
         self.quick_made = self.current.clone().map(|id| (id, title));
     }

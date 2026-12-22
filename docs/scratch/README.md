@@ -33,6 +33,14 @@ Follow [Quiet’s interface language conventions](../ARCHITECTURE.md#interface-l
 
 The Scratch checks use Quiet’s key scanner on `scratch.rs` files and Rust modules under `scratch/`. They also test registered translations, placeholders and plural forms. For changes inside shared files, run `python3 tools/l10n/keys.py --missing ko` and the other language codes listed in the architecture guide, checking the changed keys. Keep shared strings in Quiet’s existing feature tables when the feature moves upstream.
 
+## Reusing quick notes
+
+In Settings → Editing → Quick notes, set **When a note already exists** to **Open existing note**. Use `YYYY.MM.DD` for a daily note or `[Inbox]` for a single inbox. The global shortcut and New Note Window both use the selected folder and expanded subfolder. The default **Create a new note** keeps numbered copies. An empty name format always creates a new note.
+
+Scratch looks for the unnumbered Markdown or XML file. If both exist, Quick new decides which one to open. A reopened note starts at the end of the text. An open tab comes forward with its editing position intact. Remove empty notes on close applies only to notes created by that window.
+
+Regression check: run `scripts/scratch/check.sh`, then in a disposable library open a named quick note twice, close it and open it again. Check that the same window comes forward on the second request and that typing after reopening appends to the single file. An upstream option with the same folder, filename and window behavior can replace this feature.
+
 ## Updating from About
 
 Settings → About shows the Quiet base version and the first eight characters of the Scratch build commit. The installer marks a modified checkout. Opening About or pressing **Check Now** fetches commit history only from GitHub’s `jaehong21/scratch-md` main into a separate cache. The count is the number of commits reachable from that branch and missing from the build, including merged history. An unpublished build may have no comparable history. Settings → Changelog continues to show Quiet release notes.

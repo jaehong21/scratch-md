@@ -547,6 +547,7 @@ pub(crate) fn pref_title(id: &str) -> &'static str {
         "quick-new" => tr("快捷新建默认类型", "Quick new"),
         "search-engine" => tr("网页搜索", "Web search"),
         "quick-note-folder" => tr("快速笔记保存到", "Quick notes go to"),
+        "quick-note-existing" => tr("已有同名笔记时", "When a note already exists"),
         _ => "",
     }
 }

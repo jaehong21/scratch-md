@@ -12,7 +12,17 @@ struct QuickWindows(Vec<crate::app::Win>);
 
 impl Global for QuickWindows {}
 
-pub fn open(cx: &mut App) { open_document(None, None, cx); }
+pub(super) mod scratch;
+
+pub(super) fn destination(p: &crate::prefs::Preferences, now: u64) -> (Vec<String>, String) {
+    let path = p.quick_note_path.split(['/', '\\']).map(str::trim).filter(|s| !matches!(*s, "" | "." | "..")).map(|s| crate::time::expand_date(s, now)).collect();
+    (path, crate::time::expand_date(p.quick_note_name.trim(), now))
+}
+
+pub fn open(cx: &mut App) {
+    if crate::SCRATCH && scratch::bring_forward(cx) { return }
+    open_document(None, None, cx);
+}
 
 #[cfg(target_os = "macos")]
 pub fn open_last(cx: &mut App) {
@@ -119,7 +129,7 @@ pub fn open_document(document: Option<String>, opener: Option<Opener>, cx: &mut 
 }
 
 pub fn install(cx: &mut App, hotkey: bool) -> bool {
-    cx.on_action(|_: &QuickNew, cx| open(cx));
+    cx.on_action(|_: &QuickNew, cx| cx.defer(open));
     #[cfg(target_os = "macos")]
     let _ = crate::quick_note::PRESSED.set(|id, cx| match id { 2 => open_last(cx), 3 => toggle_app(cx), _ => open(cx) });
     // Settings › 快捷键 shows a failure under its row; no alert on every launch.

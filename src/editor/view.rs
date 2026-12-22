@@ -2368,6 +2368,10 @@ impl Editor {
             return;
         }
         self.list_menu_key(ListKey::CloseAndPass, window, cx);
+        self.go_to_end(window, cx);
+    }
+
+    pub(crate) fn go_to_end(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.core.clear_block_sel();
         self.goal_x = None;
         if let Some(u) = self.core.units().last() {
