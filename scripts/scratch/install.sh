@@ -29,6 +29,9 @@ if [[ -z "$identity" ]]; then
 fi
 [[ -n "$identity" ]] || { echo "Set SCRATCH_SIGN_IDENTITY to a signing identity or - for ad hoc." >&2; exit 1; }
 
+SCRATCH_REVISION=$(git rev-parse --verify HEAD)
+if [[ -n "$(git status --porcelain --untracked-files=normal)" ]]; then SCRATCH_REVISION+=-dirty; fi
+export SCRATCH_REVISION
 cargo build --locked --profile "$profile" --features scratch --bin quiet_md
 binary="${CARGO_TARGET_DIR:-target}/$profile/quiet_md"
 tmp=$(mktemp -d "$dest/.scratch-install.XXXXXXXX")
@@ -51,12 +54,12 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$icons" -o "$contents/Resources/AppIcon.icns"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-python3 - "$contents/Info.plist" "$id" "$version" <<'PY'
+python3 - "$contents/Info.plist" "$id" "$version" "$SCRATCH_REVISION" <<'PY'
 import plistlib, sys
-path, identifier, version = sys.argv[1:]
+path, identifier, version, revision = sys.argv[1:]
 with open(path, 'wb') as f:
     plistlib.dump(dict(
-        CFBundleName='Scratch', CFBundleDisplayName='Scratch', CFBundleIdentifier=identifier,
+        ScratchRevision=revision, CFBundleName='Scratch', CFBundleDisplayName='Scratch', CFBundleIdentifier=identifier,
         CFBundleExecutable='quiet_md', CFBundleIconFile='AppIcon', CFBundlePackageType='APPL',
         CFBundleVersion=version, CFBundleShortVersionString=version, LSMinimumSystemVersion='13.0',
         NSHighResolutionCapable=True, NSDocumentsFolderUsageDescription='Scratch saves notes in Documents/Scratch.',

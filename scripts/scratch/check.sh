@@ -12,11 +12,26 @@ mkdir "$QUIET_MD_HOME"
 cmp AGENTS.md CLAUDE.md
 git diff --check
 git diff --cached --check
+# Scope missing translations to fork files so an upstream sync can carry unfinished Quiet strings.
+python3 -B - <<'PYTHON'
+from tools.l10n import keys
+from pathlib import Path
+def scratch(location):
+    path = Path(location.split(":", 1)[0])
+    return path.stem == "scratch" or "scratch" in path.parts
+required = {k for k, entry in keys.collect().items() if any(map(scratch, entry["at"]))}
+for lang in keys.LANGS:
+    missing = required - keys.translated(lang)
+    if missing:
+        raise SystemExit(f"Missing Scratch translations ({lang}): {sorted(missing)}")
+PYTHON
 cargo clippy --locked --profile quick --features scratch -p quiet_md -p quiet_cli -p fdl_core --all-targets -- -D warnings
 cargo test --locked --profile quick --features scratch -p quiet_md -p quiet_cli -p fdl_core
 SCRATCH_PROFILE=quick SCRATCH_SIGN_IDENTITY="${SCRATCH_SIGN_IDENTITY:--}" scripts/scratch/install.sh --build-only
 app="$PWD/dist/Scratch.app"
 cli="$app/Contents/MacOS/scratch"
+revision=$(plutil -extract ScratchRevision raw "$app/Contents/Info.plist")
+[[ "${revision%-dirty}" == "$(git rev-parse HEAD)" ]]
 [[ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" == com.jaehong21.scratch ]]
 [[ "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist")" == scratchmd ]]
 [[ "$("$cli" telemetry status)" == "usage counting: off (Scratch)" ]]

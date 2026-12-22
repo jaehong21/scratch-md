@@ -151,6 +151,8 @@ impl SettingsView {
         // 同步 opens on its home, not on the page it was left on
         if page == Page::Sync { crate::cloud::Cloud::set_view(cx, |v| v.sub = None); }
         if page == Page::Changelog && switching { crate::releases::reset_page(); }
+        #[cfg(all(feature = "scratch", target_os = "macos"))]
+        if page == Page::About { crate::update::scratch::check(cx); }
         self.theme_menu = None;
         self.lang_menu = None;
         self.pref_menu = None;
@@ -1351,13 +1353,18 @@ impl SettingsView {
     }
 
     fn about_page(&self, cx: &mut Context<Self>) -> AnyElement {
+        #[cfg(all(feature = "scratch", target_os = "macos"))]
+        let (version, update) = (crate::update::scratch::version(), Some(crate::update::scratch::row(cx)));
+        #[cfg(not(all(feature = "scratch", target_os = "macos")))]
+        let (version, update) = (format!("{} {}", tr("版本", "Version"), env!("CARGO_PKG_VERSION")), None::<Div>);
         div().w_full().flex().flex_col().gap(px(crate::design::geo().section_gap)).child(div().w_full().pt(px(24.)).flex().flex_col().items_center().gap(px(10.))
             .child(img(about_icon()).size(px(88.)))
             .child(div().text_size(px(20.)).line_height(px(26.)).font_weight(FontWeight::SEMIBOLD).child(crate::APP_NAME))
-            .child(div().text_size(px(theme::ui_font())).line_height(px(theme::ui_font() + 5.)).text_color(Theme::text_caption()).child(format!("{} {}", tr("版本", "Version"), env!("CARGO_PKG_VERSION"))))
+            .child(div().text_size(px(theme::ui_font())).line_height(px(theme::ui_font() + 5.)).text_color(Theme::text_caption()).child(version))
             .child(div().text_size(px(theme::ui_font())).line_height(px(theme::ui_font() + 7.)).text_color(Theme::text_caption()).text_center()
                 // the same line on every platform (the user, 2026-12-18)
                 .child(tr("轻量、美观、高性能的本地笔记，为人与 Agent 协作而生。", "Beautiful, lightweight, high-performance local notes, made for people and agents to work together."))))
+            .children(update)
             // the web is always the latest build, iOS updates through the App Store / TestFlight: nothing to update here
             .when(!crate::SCRATCH && !cfg!(any(target_family = "wasm", target_os = "ios")), |d| d.child(group("group-update", None, vec![update_row(cx).into_any_element()])))
             // The guides of this version beside the ones there are (a first launch's, maybe older).
