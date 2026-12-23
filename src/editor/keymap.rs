@@ -234,6 +234,8 @@ pub fn bind_keys(cx: &mut App) {
     // take them first; `shortcuts::pc_binding` leaves them as written.
     let v = Some("EditorVim");
     cx.bind_keys([
+        #[cfg(feature = "scratch")]
+        KeyBinding::new("cmd-enter", ToggleTodo, v),
         KeyBinding::new("cmd-z", Undo, v),
         KeyBinding::new("cmd-shift-z", Redo, v),
         KeyBinding::new("cmd-y", Redo, v),

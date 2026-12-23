@@ -300,6 +300,30 @@ impl VimState {
         core.sel = was;
     }
 
+    /// ⌘Enter outside Insert. Visual includes both endpoints and visible children,
+    /// even when their parent is selected too. Keep the selection for another toggle.
+    #[cfg(feature = "scratch")]
+    pub fn toggle_todos(&mut self, core: &mut Core) {
+        self.clear_pending();
+        let (anchor, head) = (core.sel.anchor.block, core.sel.head.block);
+        let ids = if core.in_block_mode() || core.cell_sel.is_some() {
+            core.selected_blocks()
+        } else if anchor == head {
+            vec![head]
+        } else {
+            let units = core.units();
+            let index = |id| units.iter().position(|u| u.id == id);
+            let (Some(a), Some(b)) = (index(anchor), index(head)) else { return };
+            let cell = core.cell_of(anchor);
+            units[a.min(b)..=a.max(b)].iter().filter(|u| core.cell_of(u.id) == cell).map(|u| u.id).collect()
+        };
+        core.begin_group();
+        for id in ids {
+            if matches!(core.kind_of(id), Some(BlockKind::Todo { .. })) { core.toggle_todo(id); }
+        }
+        core.end_group();
+    }
+
     /// After an undo or redo by ⌘Z / ⌘⇧Z: Normal has no selection, so the caret is where the change starts, as after `u`.
     pub fn after_undo(&self, core: &mut Core) {
         core.extra.clear();

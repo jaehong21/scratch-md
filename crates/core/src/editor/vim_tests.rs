@@ -1077,6 +1077,48 @@ fn a_click_in_insert_begins_a_new_step() {
     let _ = &c;
 }
 
+#[cfg(feature = "scratch")]
+#[test]
+fn toggle_todos_in_normal_and_visual() {
+    let states = |c: &Core| c.units().iter().filter_map(|u| match c.kind_of(u.id) {
+        Some(BlockKind::Todo { done }) => Some(*done),
+        _ => None,
+    }).collect::<Vec<_>>();
+    let (mut c, mut v) = doc("<checkbox>|</checkbox><p>note</p><checkbox>next</checkbox>");
+    let caret = c.sel;
+    keys(&mut c, &mut v, "d");
+    v.toggle_todos(&mut c);
+    assert_eq!((c.sel, v.mode, v.pending_op), (caret, VimMode::Normal, None));
+    assert_eq!(states(&c), [true, false]);
+    keys(&mut c, &mut v, "j");
+    v.toggle_todos(&mut c);
+    assert_eq!(undo_steps(&c), 1);
+    keys(&mut c, &mut v, "u");
+    assert_eq!(states(&c), [false, false]);
+
+    for (motion, mode) in [("V3j", VimMode::VisualLine), ("3jv3k", VimMode::VisualChar)] {
+        let (mut c, mut v) = doc("<checkbox>|one<checkbox done=\"true\">child</checkbox></checkbox>\
+            <p>note</p><checkbox>two</checkbox><checkbox>outside</checkbox>");
+        keys(&mut c, &mut v, motion);
+        let sel = c.sel;
+        v.toggle_todos(&mut c);
+        assert_eq!((c.sel, v.mode), (sel, mode));
+        assert_eq!(states(&c), [true, false, true, false]);
+        assert_eq!(undo_steps(&c), 1);
+        keys(&mut c, &mut v, "<esc>u");
+        assert_eq!(states(&c), [false, true, false, false]);
+        keys(&mut c, &mut v, "<C-r>");
+        assert_eq!(states(&c), [true, false, true, false]);
+    }
+
+    let (mut c, mut v) = doc("<checkbox folded=\"true\">|one<checkbox>hidden</checkbox></checkbox>\
+        <table><tbody><tr><td><checkbox>cell</checkbox></td></tr></tbody></table><checkbox>two</checkbox>");
+    keys(&mut c, &mut v, "VG");
+    v.toggle_todos(&mut c);
+    assert_eq!(states(&c), [true, false, true]);
+    assert!(matches!(c.doc.blocks[0].children[0].kind, BlockKind::Todo { done: false }));
+}
+
 /// #719: ⌘B and the other format keys outside Insert.
 #[test]
 fn formats_take_the_selection_or_the_word() {
