@@ -1,8 +1,9 @@
 //! Scratch only checks GitHub on About. Keep this independent of Quiet's
 //! release feed, policy, rollback, and periodic checks.
-use crate::design::rows::{group, row as setting};
+mod upstream;
+
+use crate::design::{Badge, Button, ButtonSize, Item, alpha, chip, rows::group};
 use crate::l10n::tr;
-use crate::settings::button;
 use anyhow::{Context, Result, ensure};
 use gpui::{App, Div, Global, IntoElement, ParentElement, div};
 use std::path::{Path, PathBuf};
@@ -67,7 +68,9 @@ fn cache() -> std::io::Result<PathBuf> {
 
 // Only commit objects, in a private bare repository. Never fetch into a user's
 // checkout or ask GitHub to resolve a potentially unpublished local build.
-fn lookup(history: &Path, remote: &str, build: &str) -> Result<State> {
+struct Comparison { target: String, distance: Option<(u64, u64)> }
+
+fn compare(history: &Path, remote: &str, tracking: &str, build: &str) -> Result<Comparison> {
     ensure!(sha(build), "Unknown build revision");
     std::fs::create_dir_all(history)?;
     let git = |args: &[&str]| -> Result<String> {
@@ -80,16 +83,20 @@ fn lookup(history: &Path, remote: &str, build: &str) -> Result<State> {
         Ok(String::from_utf8(out.stdout)?.trim().into())
     };
     if !history.join("HEAD").exists() { git(&["init", "--bare", "--quiet"])?; }
-    git(&["fetch", "--quiet", "--no-tags", "--filter=tree:0", remote, "+refs/heads/main:refs/remotes/scratch/main"])?;
-    let target = git(&["rev-parse", "--verify", "refs/remotes/scratch/main"])?;
+    git(&["fetch", "--quiet", "--no-tags", "--filter=tree:0", remote, &format!("+refs/heads/main:{tracking}")])?;
+    let target = git(&["rev-parse", "--verify", tracking])?;
     ensure!(sha(&target), "Invalid main revision");
-    if target == build { return Ok(State::Current) }
-    let distance = if git(&["cat-file", "-e", build]).is_ok() {
+    let distance = if target == build { Some((0, 0)) } else if git(&["merge-base", build, &target]).is_ok() {
         let counts = git(&["rev-list", "--left-right", "--count", &format!("{build}...{target}")])?;
         let (ahead, behind) = counts.split_once('\t').context("Missing commit counts")?;
         Some((ahead.parse()?, behind.parse()?))
     } else { None };
-    Ok(State::Available { target, distance })
+    Ok(Comparison { target, distance })
+}
+
+fn lookup(history: &Path, remote: &str, build: &str) -> Result<State> {
+    let Comparison { target, distance } = compare(history, remote, "refs/remotes/scratch/main", build)?;
+    if target == build { Ok(State::Current) } else { Ok(State::Available { target, distance }) }
 }
 
 fn set(state: State, cx: &mut App) {
@@ -98,15 +105,21 @@ fn set(state: State, cx: &mut App) {
 }
 
 pub fn check(cx: &mut App) {
-    if matches!(cx.try_global::<State>(), Some(State::Checking | State::Building(_) | State::Restarting)) { return }
-    let Some(build) = commit() else { return set(State::Failed(Failure::UnknownCommit), cx) };
+    if matches!(cx.try_global::<State>(), Some(State::Checking | State::Building(_) | State::Restarting)) || upstream::checking(cx) { return }
+    let release = upstream::start(cx);
     set(State::Checking, cx);
-    let task = cx.background_executor().spawn(async move {
-        lookup(&cache()?.join("history.git"), REMOTE, build)
+    let task = cx.background_executor().spawn(async {
+        let build = commit().ok_or(Failure::UnknownCommit)?;
+        lookup(&cache()?.join("history.git"), REMOTE, build).map_err(Failure::logged)
     });
     cx.spawn(async move |cx| {
-        let state = task.await.unwrap_or_else(|e| State::Failed(Failure::logged(e)));
+        let state = task.await.unwrap_or_else(State::Failed);
         cx.update(|cx| set(state, cx));
+        // Serialize fetches into the same bare cache. Scratch is already usable
+        // while Quiet checks which commits are missing from the installed build.
+        let behind = cx.background_executor().spawn(async { upstream::behind() }).await;
+        let latest = release.await;
+        cx.update(|cx| upstream::finish(latest, behind, cx));
     }).detach();
 }
 
@@ -161,11 +174,15 @@ fn install(cx: &mut App) {
     }).detach();
 }
 
+fn button(id: &'static str, label: impl Into<gpui::SharedString>) -> Button {
+    Button::outline(id).sized(ButtonSize::Sm).label(label)
+}
+
 pub fn row(cx: &App) -> Div {
-    let refresh = || button("scratch-check", tr("检查更新", "Check Now")).on_click(|_, _, cx| check(cx));
+    let refresh = || button("scratch-check", tr("检查更新", "Check Now")).disabled(upstream::checking(cx)).on_click(|_, _, cx| check(cx));
     let (title, detail, action): (String, Option<String>, _) = match cx.try_global::<State>() {
         None | Some(State::Checking) => (tr("正在检查 Scratch 的 main 分支…", "Checking Scratch main…").into(), None, None),
-        Some(State::Current) => (tr("已是 Scratch 的 main 分支最新提交", "On the latest Scratch main commit").into(), None, Some(refresh())),
+        Some(State::Current) => (tr("Scratch 的 main 分支", "Scratch main").into(), Some(tr("安装的版本与最新提交一致。", "The installed build matches the latest commit.").into()), Some(refresh())),
         Some(State::Available { target, distance }) => {
             let title = match *distance {
                 None => tr("无法将此提交与 Scratch 的 main 分支比较", "This commit is outside the available main history").into(),
@@ -185,7 +202,16 @@ pub fn row(cx: &App) -> Div {
         Some(State::Restarting) => (tr("正在重启 Scratch…", "Restarting Scratch…").into(), None, None),
         Some(State::Failed(e)) => (tr("更新失败", "Update failed").into(), Some(e.message()), Some(refresh())),
     };
-    group("scratch-update", None, vec![setting(title, detail.map(Into::into), div().children(action)).into_any_element()])
+    let mut scratch = Item::new(title).description(detail).child(div().children(action));
+    if matches!(cx.try_global::<State>(), Some(State::Current)) {
+        scratch = scratch.badge(current_badge(tr("最新", "Up to date")));
+    }
+    group("scratch-update", None, vec![scratch.into_any_element(), upstream::row(cx).into_any_element()])
+}
+
+fn current_badge(label: &str) -> Badge {
+    let (fill, text) = chip::slot(17); // teal
+    Badge::colored(format!("•  {label}"), (alpha(fill, 0.45), text))
 }
 
 #[cfg(test)]
@@ -217,7 +243,19 @@ mod tests {
         assert!(matches!(lookup(&history, remote, &"f".repeat(40)), Ok(State::Available { distance: None, .. })));
         git(&["update-ref", "refs/heads/main", &first]);
         assert!(matches!(lookup(&history, remote, &second), Ok(State::Available { distance: Some((1, 0)), .. })));
+        // Quiet diverged after the shared commit. Count only Quiet's side,
+        // then compare again after the fork has merged it.
+        let quiet = git(&["commit-tree", &tree, "-p", &first, "-m", "upstream"]);
+        let merged = git(&["commit-tree", &tree, "-p", &second, "-p", &quiet, "-m", "sync"]);
+        git(&["update-ref", "refs/heads/main", &merged]);
+        assert!(matches!(lookup(&history, remote, &second), Ok(State::Available { .. })));
+        git(&["update-ref", "refs/heads/main", &quiet]);
+        let upstream = |build| compare(&history, remote, "refs/remotes/quiet/main", build);
+        assert_eq!(upstream(&second).unwrap().distance, Some((1, 1)));
+        assert_eq!(upstream(&merged).unwrap().distance, Some((2, 0)));
+        assert_eq!(git(&["-C", history.to_str().unwrap(), "rev-parse", "refs/remotes/scratch/main"]), merged);
         std::fs::remove_dir_all(&origin).unwrap();
+        assert!(upstream(&merged).is_err());
         assert!(lookup(&history, remote, &first).is_err());
         assert!(stage(&dir.join("Scratch.app"), &second).is_err());
     }
