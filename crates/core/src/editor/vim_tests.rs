@@ -410,6 +410,56 @@ fn y_and_p_charwise_keep_formatting_and_objects() {
 }
 
 #[test]
+fn register_writes_include_repeated_yanks_visual_changes_and_flash() {
+    let (mut c, mut v) = paras(&["|one two", "three"]);
+    for seq in ["yy", "yy", "Y"] {
+        keys(&mut c, &mut v, seq);
+        let reg = v.take_register_write().unwrap();
+        assert_eq!(reg.text, "one two");
+        assert!(reg.linewise);
+        assert!(v.take_register_write().is_none());
+    }
+    keys(&mut c, &mut v, "yfz");
+    assert!(v.take_register_write().is_none());
+    keys(&mut c, &mut v, "vly");
+    assert_eq!(v.take_register_write().unwrap().text, "on");
+    keys(&mut c, &mut v, "ciw<esc>");
+    assert_eq!(v.take_register_write().unwrap().text, "one");
+    keys(&mut c, &mut v, "dd");
+    assert_eq!(v.take_register_write().unwrap().text, " two");
+    keys(&mut c, &mut v, "x");
+    assert_eq!(v.take_register_write().unwrap().text, "t");
+    keys(&mut c, &mut v, ".");
+    assert_eq!(v.take_register_write().unwrap().text, "h");
+
+    let (mut c, mut v) = paras(&["|one two"]);
+    keys(&mut c, &mut v, "ys");
+    v.handle_flash_key(&mut c, &VimKey::char('t'));
+    let h = c.sel.head;
+    let rt = c.text_of(h.block).unwrap();
+    v.update_flash(&[(h.block, rt, 0..rt.len())], h);
+    let label = v.flash.targets[0].label.chars().next().unwrap();
+    v.handle_flash_key(&mut c, &VimKey::char(label));
+    assert_eq!(v.take_register_write().unwrap().text, "one ");
+}
+
+#[test]
+fn register_refresh_only_on_put_including_dot() {
+    let (mut c, mut v) = paras(&["|ap"]);
+    let mut input = ["X", "Y", "Z"].into_iter();
+    for ch in "fp0".chars() {
+        v.handle_key_with_register(&mut c, VimKey::char(ch), &mut |_| panic!("motion read the clipboard"));
+    }
+    for ch in "2p.P".chars() {
+        v.handle_key_with_register(&mut c, VimKey::char(ch), &mut |r| r.text = input.next().unwrap().into());
+        assert!(v.take_register_write().is_none());
+    }
+    assert_eq!(at(&c), "aXXY|ZYp");
+    keys(&mut c, &mut v, "uu");
+    assert_eq!(texts(&c), ["aXXp"]);
+}
+
+#[test]
 fn p_counts_and_linewise_places() {
     let (c, _) = run(&["|ab"], "yl3p");
     assert_eq!(at(&c), "aaa|ab");

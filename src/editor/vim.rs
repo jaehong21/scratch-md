@@ -14,6 +14,9 @@ use fdl_core::editor::vim::{FlashKeyResult, Operator, PendingPrefix, VimKey, Vim
 use gpui::*;
 use std::ops::Range;
 
+#[cfg(feature = "scratch")]
+mod scratch;
+
 actions!(workspace, [ToggleVim]);
 
 /// How long a pending key (d, c, g, f, [, s…) waits before its which-key card shows: one who
@@ -115,7 +118,10 @@ impl Editor {
     /// One key through the state machine; false when Vim leaves it alone.
     fn run_vim_key(&mut self, vk: VimKey, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.vim.flash.active {
-            match self.vim.handle_flash_key(&mut self.core, &vk) {
+            let result = self.vim.handle_flash_key(&mut self.core, &vk);
+            #[cfg(feature = "scratch")]
+            self.write_vim_clipboard(cx);
+            match result {
                 FlashKeyResult::Ignored => return false,
                 FlashKeyResult::Stay | FlashKeyResult::Cancelled => cx.notify(),
                 FlashKeyResult::Refresh => { self.refresh_flash_targets(); cx.notify(); }
@@ -124,6 +130,14 @@ impl Editor {
             return true;
         }
         let (before, dollar) = (self.core.sel.head, vk.ch == Some('$') && !vk.ctrl);
+        #[cfg(feature = "scratch")]
+        let outcome = {
+            let markdown = self.markdown;
+            let outcome = self.vim.handle_key_with_register(&mut self.core, vk, &mut |reg| *reg = scratch::read(cx, markdown));
+            self.write_vim_clipboard(cx);
+            outcome
+        };
+        #[cfg(not(feature = "scratch"))]
         let outcome = self.vim.handle_key(&mut self.core, vk);
         if !outcome.consumed { return false }
         let vertical = matches!(outcome.view_cmd, Some(VimViewCmd::MoveVertical { .. } | VimViewCmd::HalfPage { .. }));
