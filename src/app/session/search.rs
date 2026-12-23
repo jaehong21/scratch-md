@@ -4,6 +4,9 @@ use crate::app::Workspace;
 use crate::search::{SearchAsk, SearchDialog};
 use gpui::*;
 
+#[cfg(all(feature = "scratch", target_os = "macos"))]
+mod scratch;
+
 impl Workspace {
     /// The dialog, answered here.
     pub(crate) fn search_dialog(field: Entity<crate::input::TextField>, store: crate::shared_store::SharedStore, window: &mut Window, cx: &mut Context<Self>) -> (Entity<SearchDialog>, Subscription) {
@@ -14,6 +17,8 @@ impl Workspace {
 
     fn search_ask(&mut self, _: &Entity<SearchDialog>, ask: &SearchAsk, window: &mut Window, cx: &mut Context<Self>) {
         match ask {
+            #[cfg(all(feature = "scratch", target_os = "macos"))]
+            SearchAsk::Palette(a) => if self.search_open { scratch::answer(self, a, window, cx) },
             SearchAsk::Close => self.close_search(window, cx),
             // a ⌘ or middle click: in a tab behind, the search left open for the next (a browser's way)
             SearchAsk::Open { id, how: how @ crate::shell::OpenIn::Behind, .. } => {
@@ -41,12 +46,25 @@ impl Workspace {
     pub(crate) fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.still_loading(cx) { return }
         self.sync_open_entries(cx);
+        self.show_search(window, cx);
+    }
+
+    fn show_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.search_open = true;
         self.row_menu = None;
         self.doc_menu = false;
         self.doc_sub = None;
         self.search_dlg.update(cx, |d, cx| d.opened(window, cx));
         cx.notify();
+    }
+
+    #[cfg(all(feature = "scratch", target_os = "macos"))]
+    pub(crate) fn toggle_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.search_open && self.search_dlg.read(cx).in_palette() {
+            self.close_search(window, cx);
+        } else {
+            scratch::open(self, "", window, cx);
+        }
     }
 
     pub(crate) fn close_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -65,7 +83,11 @@ impl Workspace {
     pub(crate) fn render_search(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.search_open { return None }
         let rows = self.entries.clone();
-        self.search_dlg.update(cx, |d, _| d.entries = rows);
+        self.search_dlg.update(cx, |d, _cx| {
+            d.entries = rows;
+            #[cfg(all(feature = "scratch", target_os = "macos"))]
+            d.refresh_palette(|cx| scratch::palette(self, cx), _cx);
+        });
         Some(self.search_dlg.clone().into_any_element())
     }
 

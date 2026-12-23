@@ -459,6 +459,8 @@ pub(crate) fn info(name: &str) -> Option<(usize, &'static str, &'static str)> {
         "GoForward" => (0, "前进", "Forward"),
         "GoUp" => (0, "上层文件夹", "Enclosing folder"),
         "FocusSearch" => (0, "搜索文档", "Search documents"),
+        #[cfg(all(feature = "scratch", target_os = "macos"))]
+        "OpenCommandPalette" => (0, "命令面板", "Command palette"),
         "ToggleShortcuts" => (0, "查看快捷键", "Show shortcuts"),
         "FocusNextPart" => (0, "焦点移到下一个区域", "Focus next part"),
         "FocusPrevPart" => (0, "焦点移到上一个区域", "Focus previous part"),

@@ -14,6 +14,8 @@ use super::{INFO_W, MORE_H, PHONE_ROWS, PHONE_ROW_H, RECENT, ROW_H, SearchCache,
 
 /// What the dialog asks the window.
 pub(crate) enum SearchAsk {
+    #[cfg(all(feature = "scratch", target_os = "macos"))]
+    Palette(scratch::Ask),
     /// Esc, 取消, a click outside.
     Close,
     /// Open page `id` where `how` says, at the hit `anchor` (term, line, nth) when there is one;
@@ -32,14 +34,21 @@ pub(crate) struct SearchDialog {
     scroll: ScrollHandle,
     cache: RefCell<SearchCache>,
     scrollbar: Rc<crate::design::ScrollBar>,
+    #[cfg(all(feature = "scratch", target_os = "macos"))]
+    palette: Option<(crate::l10n::Lang, scratch::Palette)>,
     _sub: Subscription,
 }
 
 impl EventEmitter<SearchAsk> for SearchDialog {}
 
+#[cfg(all(feature = "scratch", target_os = "macos"))]
+pub(crate) mod scratch;
+
 impl SearchDialog {
     pub(crate) fn new(field: Entity<TextField>, store: crate::shared_store::SharedStore, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let sub = cx.subscribe_in(&field, window, |this, _, ev: &TextFieldEvent, window, cx| {
+            #[cfg(all(feature = "scratch", target_os = "macos"))]
+            if this.palette_event(ev, cx) { return; }
             match ev {
                 TextFieldEvent::Changed => {
                     this.sel = this.default_search_sel(cx);
@@ -64,11 +73,17 @@ impl SearchDialog {
             }
             cx.notify();
         });
-        SearchDialog { field, entries: Entries::default(), store, sel: None, menu: None, scroll: ScrollHandle::new(), cache: Default::default(), scrollbar: Default::default(), _sub: sub }
+        SearchDialog { field, entries: Entries::default(), store, sel: None, menu: None, scroll: ScrollHandle::new(), cache: Default::default(), scrollbar: Default::default(),
+            #[cfg(all(feature = "scratch", target_os = "macos"))]
+            palette: None,
+            _sub: sub }
     }
 
     /// Opened: an empty field, focused, the first row selected, the list at its top.
     pub(crate) fn opened(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(all(feature = "scratch", target_os = "macos"))]
+        if self.palette.take().is_some() { self.field.update(cx, |s, cx| s.set_placeholder("搜索", cx)); }
+        self.menu = None;
         self.sel = Some(0);
         let phone = theme::compact(f32::from(window.viewport_size().width));
         self.field.update(cx, |s, cx| {
@@ -88,6 +103,8 @@ impl SearchDialog {
 
 impl Render for SearchDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(all(feature = "scratch", target_os = "macos"))]
+        if let Some((_, p)) = &self.palette { return self.render_palette(p, window, cx); }
         self.render_search(window, cx)
     }
 }

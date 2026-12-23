@@ -7,6 +7,7 @@ This page tracks where Scratch differs from Quiet. Shared features follow the Qu
 | [Arrow shortcuts](#arrow-shortcuts) | Convert typed arrows independently of Smart punctuation. | [Typing tests](../../crates/core/src/editor/core.rs) and [preferences](../../src/prefs.rs) |
 | [Vim clipboard](#vim-clipboard) | Share Vim's unnamed register with the system clipboard. | [Vim commands](../../crates/core/src/editor/vim_tests.rs) and [clipboard tests](../../src/editor/vim/scratch.rs) |
 | [Vim to-dos](#vim-to-dos) | Toggle the current or selected to-dos with ⌘Enter. | [Vim tests](../../crates/core/src/editor/vim_tests.rs) |
+| [Command palette](#command-palette) | Run document actions and jump to individual settings pages from the keyboard. | [Commands](../../src/app/session/search/scratch.rs) and [search dialog](../../src/search/dialog/scratch.rs) |
 | [Quick notes](#reusing-quick-notes) | Reopen a daily note or inbox without making numbered copies. | [File matching and preferences](../../src/app/quick_note/scratch.rs) and the window check below |
 | [About](#updating-from-about) | Check and build a specific commit from Scratch main. | [Update tests](../../src/update/scratch.rs) and [bundle checks](../../scripts/scratch/check.sh) |
 | [Fork contracts](#fork-contracts) | Keep the app, notes, credentials and CLI separate from Quiet. Disable usage and crash reporting. | [Paths and URLs](../../crates/core/tests/scratch.rs) and [bundle and CLI checks](../../scripts/scratch/check.sh) |
@@ -32,6 +33,12 @@ Run `scripts/scratch/check.sh`. In a disposable note, yank a heading with `yy`, 
 Previously, ⌘Enter worked only in Insert with Vim enabled. In Normal it toggles the current to-do. In Visual (`v`) and Visual Line (`V`) it flips each visible checkbox in the selection, including nested items, and leaves the selection in place. Ordinary text and folded children stay unchanged.
 
 Run `scripts/scratch/check.sh`. In a disposable note, press ⌘Enter on a to-do, then select it and another to-do with `Vj` and press ⌘Enter again. Both checkboxes should flip. Press `Esc` then `u` to undo the batch in one step. Quiet can replace this patch when its to-do shortcut covers Normal and both Visual modes with the same selection and undo behavior.
+
+## Command palette
+
+Open **View → Command palette** (⇧⌘P, configurable in Settings → Shortcuts) or start a document search with `>`. Type a command or settings page, use ↑/↓ to select, Enter to run and Esc to close. The palette offers rename, format conversion, path copying and deletion for the current document when available. `trash` opens Trash. Backspace in an empty palette or the Search documents shortcut returns to document search. The board keeps its own palette.
+
+In a temporary library, rebind Search documents to ⌘P. Try ⌘P then `>rename`, edit the sidebar name and press Enter. Use ⇧⌘P to convert a Quiet document to Markdown and check that the reverse command appears. Verify that `delete` asks for confirmation even for a single note, Esc keeps the note, and `shortcuts` opens Settings → Shortcuts. Check that locked documents offer no edits. Quiet can replace this patch when its palette supports these commands, the search prefix and configured keys while preserving the board shortcuts and deletion and conversion safeguards.
 
 ## Reusing quick notes
 
