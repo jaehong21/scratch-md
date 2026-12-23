@@ -5,6 +5,7 @@ This page tracks where Scratch differs from Quiet. Shared features follow the Qu
 | Area | What Scratch changes | Where to check |
 |---|---|---|
 | [Arrow shortcuts](#arrow-shortcuts) | Convert typed arrows independently of Smart punctuation. | [Typing tests](../../crates/core/src/editor/core.rs) and [preferences](../../src/prefs.rs) |
+| [Vim clipboard](#vim-clipboard) | Share Vim's unnamed register with the system clipboard. | [Vim commands](../../crates/core/src/editor/vim_tests.rs) and [clipboard tests](../../src/editor/vim/scratch.rs) |
 | [Quick notes](#reusing-quick-notes) | Reopen a daily note or inbox without making numbered copies. | [File matching and preferences](../../src/app/quick_note/scratch.rs) and the window check below |
 | [About](#updating-from-about) | Check and build a specific commit from Scratch main. | [Update tests](../../src/update/scratch.rs) and [bundle checks](../../scripts/scratch/check.sh) |
 | [Fork contracts](#fork-contracts) | Keep the app, notes, credentials and CLI separate from Quiet. Disable usage and crash reporting. | [Paths and URLs](../../crates/core/tests/scratch.rs) and [bundle and CLI checks](../../scripts/scratch/check.sh) |
@@ -18,6 +19,12 @@ During an [upstream sync](UPSTREAM.md#review-the-merge), remove an entry only af
 Settings → Editing → **Auto-convert arrows** is off by default and works independently of Smart punctuation. In the note body, typing `->`, `<-` or `<->` inserts →, ← or ↔. A freshly converted ← becomes ↔ when you type `>` next. Titles, code and pasted text stay as written.
 
 The `auto_arrows` tests cover saved preferences, typing, code, formatting and undo. An upstream option can replace this one if it supports all three sequences independently of Smart punctuation and preserves the saved choice.
+
+## Vim clipboard
+
+Previously, `yy` followed by Paste in another app left the old clipboard contents in place. In Vim mode, yanking, deleting or changing text (`y`, `yy`, `d`, `x`, `c`, including Visual selections) now replaces the system clipboard. Whole lines include a final newline. Normal-mode `p` and `P` read the current clipboard, keeping Scratch formatting and treating external text literally. Text ending in a newline goes below or above the current line. Use the regular Paste shortcut for external images or rich HTML.
+
+Run `scripts/scratch/check.sh`. In a disposable note, yank a heading with `yy`, paste in a text editor, then use `p` in Scratch and check the heading style. Copy a word in the other app and check that `P` inserts it before the cursor. Quiet can replace this patch when its Vim register shares copies, deletions and changes with the system clipboard in both directions and preserves line placement and formatting.
 
 ## Reusing quick notes
 

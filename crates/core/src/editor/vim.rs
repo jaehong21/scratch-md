@@ -231,6 +231,7 @@ pub struct VimState {
     pub pending_prefix: Option<PendingPrefix>,
     pub last_find: Option<(FindKind, char)>,
     pub register: Register,
+    register_written: bool,
     pub flash: FlashState,
     last_change: Option<Change>,
     insert: Option<InsertRec>,
@@ -483,18 +484,23 @@ impl VimState {
     /// One key in Normal / Visual (or Esc in Insert). A command's edits undo as one step, and an
     /// Insert's with the command that began it (`Core::begin_group`).
     pub fn handle_key(&mut self, core: &mut Core, key: VimKey) -> VimOutcome {
+        self.handle_key_with_register(core, key, &mut |_| {})
+    }
+
+    /// Refresh the unnamed register only when a put actually runs (including `.`).
+    pub fn handle_key_with_register(&mut self, core: &mut Core, key: VimKey, refresh: &mut dyn FnMut(&mut Register)) -> VimOutcome {
         let top = !self.replaying;
         if top && self.mode != VimMode::Insert {
             core.begin_group();
         }
-        let out = self.key(core, key);
+        let out = self.key(core, key, refresh);
         if top && self.mode != VimMode::Insert {
             core.end_group();
         }
         out
     }
 
-    fn key(&mut self, core: &mut Core, key: VimKey) -> VimOutcome {
+    fn key(&mut self, core: &mut Core, key: VimKey, refresh: &mut dyn FnMut(&mut Register)) -> VimOutcome {
         if self.flash.active {
             // Flash keys are handled via `handle_flash_key` because target recomputation
             // needs the editor's visible text slices; Escape cancels right away.
@@ -580,7 +586,7 @@ impl VimState {
             }
         }
 
-        self.handle_normal_char(core, ch)
+        self.handle_normal_char(core, ch, refresh)
     }
 
     fn handle_ctrl_key(&mut self, core: &mut Core, key: &VimKey) -> VimOutcome {
@@ -724,7 +730,7 @@ impl VimState {
         }
     }
 
-    fn handle_normal_char(&mut self, core: &mut Core, ch: char) -> VimOutcome {
+    fn handle_normal_char(&mut self, core: &mut Core, ch: char, refresh: &mut dyn FnMut(&mut Register)) -> VimOutcome {
         let count = self.count1();
         // Operators; a count typed before one waits apart (`2d3w`).
         if self.pending_op.is_none() {
@@ -885,13 +891,9 @@ impl VimState {
                 self.begin_insert(Opener::Keys(keys), false);
                 VimOutcome::stay(changed)
             }
-            'p' => {
-                let changed = self.exec_paste(core, true, count);
-                self.finish_edit(keys, core);
-                VimOutcome::stay(changed)
-            }
-            'P' => {
-                let changed = self.exec_paste(core, false, count);
+            'p' | 'P' => {
+                refresh(&mut self.register);
+                let changed = self.exec_paste(core, ch == 'p', count);
                 self.finish_edit(keys, core);
                 VimOutcome::stay(changed)
             }
@@ -920,7 +922,7 @@ impl VimState {
             '.' => {
                 let count = self.count_given();
                 self.clear_pending();
-                let changed = self.replay_last_change(core, count);
+                let changed = self.replay_last_change(core, count, refresh);
                 VimOutcome::stay(changed)
             }
             '/' => {
@@ -1139,6 +1141,16 @@ impl VimState {
         self.apply_operator_range(core, op, (h, end), false)
     }
 
+    fn set_register(&mut self, register: Register) {
+        self.register = register;
+        self.register_written = true;
+    }
+
+    /// A yank can write the same content twice without changing the document.
+    pub fn take_register_write(&mut self) -> Option<&Register> {
+        std::mem::take(&mut self.register_written).then_some(&self.register)
+    }
+
     /// The register takes `a..b` (the selection is left on it): its text, and its content as
     /// blocks, so that `p` brings back formatting and inline objects as ⌘V does.
     fn yank(&mut self, core: &mut Core, a: Pos, b: Pos, linewise: bool) {
@@ -1151,7 +1163,7 @@ impl VimState {
         } else {
             vec![]
         };
-        self.register = Register { text, blocks, linewise };
+        self.set_register(Register { text, blocks, linewise });
     }
 
     fn apply_operator_range(&mut self, core: &mut Core, op: Operator, range: (Pos, Pos), linewise: bool) -> bool {
@@ -1250,7 +1262,7 @@ impl VimState {
                     if h.block == TITLE {
                         let len = core.len_of(TITLE);
                         let txt = core.text_of(TITLE).map(|t| t.text.clone()).unwrap_or_default();
-                        self.register = Register { text: txt, blocks: vec![], linewise: true };
+                        self.set_register(Register { text: txt, blocks: vec![], linewise: true });
                         if op == Operator::Yank {
                             return false;
                         }
@@ -1262,11 +1274,11 @@ impl VimState {
                         return op == Operator::Change;
                     }
                     if let Some(b) = core.block(h.block).cloned() {
-                        self.register = Register {
+                        self.set_register(Register {
                             text: b.text.plain_text(),
                             blocks: vec![b],
                             linewise: true,
-                        };
+                        });
                     }
                     if op == Operator::Yank {
                         return false;
@@ -1298,7 +1310,7 @@ impl VimState {
         let Some(t) = core.text_of(h.block) else {
             if forward && h.block != TITLE {
                 if let Some(b) = core.block(h.block).cloned() {
-                    self.register = Register { text: String::new(), blocks: vec![b], linewise: true };
+                    self.set_register(Register { text: String::new(), blocks: vec![b], linewise: true });
                 }
                 delete_single_block_safely(core, h.block);
                 return true;
@@ -1402,7 +1414,7 @@ impl VimState {
                 core.sel = Selection::caret(first_non_blank(core, Pos::new(first_id, 0)));
                 return true;
             }
-            let line = self.register.text.trim_end_matches('\n');
+            let line = &self.register.text;
             let Some(t) = core.text_of(target) else { return false };
             if h.block == TITLE || (!core.is_code(target) && !t.text.contains('\n')) {
                 let blocks: Vec<Block> = (0..n).map(|_| Block::text(line)).collect();
@@ -1512,7 +1524,7 @@ impl VimState {
 
     /// `.`: the last change again at the caret; `count` takes the place of its own (and is kept
     /// for the next `.`).
-    fn replay_last_change(&mut self, core: &mut Core, count: Option<usize>) -> bool {
+    fn replay_last_change(&mut self, core: &mut Core, count: Option<usize>, refresh: &mut dyn FnMut(&mut Register)) -> bool {
         let Some(last) = self.last_change.clone() else { return false };
         self.replaying = true;
         let mut changed = false;
@@ -1520,7 +1532,7 @@ impl VimState {
             Opener::Keys(keys) => {
                 self.count = count.or(last.count);
                 for k in keys {
-                    changed |= self.handle_key(core, k.clone()).changed;
+                    changed |= self.handle_key_with_register(core, k.clone(), refresh).changed;
                 }
             }
             Opener::Visual(op, region) => changed |= self.visual_again(core, *op, *region),
