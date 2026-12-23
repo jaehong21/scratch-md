@@ -230,6 +230,8 @@ fn menu_bar(markdown: bool) -> Vec<Menu> {
                 MenuItem::separator(),
                 // Opening a page leaves the sidebar's folders as they are (#556); this unfolds them to it.
                 MenuItem::action(tr("在侧栏中显示", "Reveal in Sidebar"), RevealInSidebar),
+                #[cfg(all(feature = "scratch", target_os = "macos"))]
+                MenuItem::action(tr("命令面板", "Command palette"), crate::shell::OpenCommandPalette),
             ],
             disabled: false,
         },
@@ -269,6 +271,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(crate::shell::COPY_PATH_KEYS[0], crate::shell::CopyPath, None),
         KeyBinding::new(crate::shell::COPY_PATH_KEYS[1], crate::shell::CopyRelativePath, None),
         KeyBinding::new("cmd-j", FocusSearch, None),
+        #[cfg(all(feature = "scratch", target_os = "macos"))]
+        KeyBinding::new("cmd-shift-p", crate::shell::OpenCommandPalette, Some("Workspace && !Board && !Confirm && !QuietDialog")),
         KeyBinding::new("cmd-f", FindInDoc, None),
         KeyBinding::new("cmd-shift-h", ReplaceInDoc, None),
         // The dialog takes focus while it is up, so ↩ never reaches the document.
@@ -1531,13 +1535,17 @@ impl Workspace {
 
     /// Only a single leaf document goes straight to the trash (#854).
     pub fn ask_delete(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.request_delete(id, false, window, cx);
+    }
+
+    fn request_delete(&mut self, id: &str, always_confirm: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.row_menu = None;
         self.doc_menu = false;
         self.doc_sub = None;
         // 锁定: kept (and so is a folder holding something locked)
         let row = self.row_of(id);
         if crate::lock_ui::refuse_delete(&self.store, &row, self.window, cx) { return cx.notify() }
-        if row == id && self.single_trash_doc(id) {
+        if !always_confirm && row == id && self.single_trash_doc(id) {
             return self.delete_docs_inner(&[row], true, window, cx)
         }
         crate::platform::haptic(crate::platform::Haptic::Warning);
@@ -3379,7 +3387,21 @@ impl Workspace {
                 cx.stop_propagation();
                 cx.notify();
             }))
+            .map(|d| {
+                #[cfg(all(feature = "scratch", target_os = "macos"))]
+                let d = d.on_action(cx.listener(|w, _: &crate::shell::OpenCommandPalette, window, cx| {
+                    w.toggle_palette(window, cx);
+                    cx.stop_propagation();
+                }));
+                d
+            })
             .on_action(cx.listener(|w, _: &FocusSearch, window, cx| {
+                #[cfg(all(feature = "scratch", target_os = "macos"))]
+                if w.search_open && w.search_dlg.read(cx).in_palette() {
+                    w.open_search(window, cx);
+                    cx.stop_propagation();
+                    return;
+                }
                 if w.search_open { w.close_search(window, cx); } else { w.open_search(window, cx); }
                 cx.stop_propagation();
             }))
