@@ -2604,6 +2604,12 @@ impl Editor {
         if !self.guard(window, cx) {
             return;
         }
+        #[cfg(feature = "scratch")]
+        if !self.vim_accepts_text() {
+            if self.vim.flash.active || self.vim_overlay_busy() { return }
+            self.vim.toggle_todos(&mut self.core);
+            return self.changed_preserving_viewport(window, cx);
+        }
         for id in self.core.selected_blocks() {
             if matches!(self.core.kind_of(id), Some(BlockKind::Todo { .. })) {
                 self.core.toggle_todo(id);

@@ -6,6 +6,7 @@ This page tracks where Scratch differs from Quiet. Shared features follow the Qu
 |---|---|---|
 | [Arrow shortcuts](#arrow-shortcuts) | Convert typed arrows independently of Smart punctuation. | [Typing tests](../../crates/core/src/editor/core.rs) and [preferences](../../src/prefs.rs) |
 | [Vim clipboard](#vim-clipboard) | Share Vim's unnamed register with the system clipboard. | [Vim commands](../../crates/core/src/editor/vim_tests.rs) and [clipboard tests](../../src/editor/vim/scratch.rs) |
+| [Vim to-dos](#vim-to-dos) | Toggle the current or selected to-dos with ⌘Enter. | [Vim tests](../../crates/core/src/editor/vim_tests.rs) |
 | [Command palette](#command-palette) | Run document actions and jump to individual settings pages from the keyboard. | [Commands](../../src/app/session/search/scratch.rs) and [search dialog](../../src/search/dialog/scratch.rs) |
 | [Quick notes](#reusing-quick-notes) | Reopen a daily note or inbox without making numbered copies. | [File matching and preferences](../../src/app/quick_note/scratch.rs) and the window check below |
 | [About](#updating-from-about) | Check and build a specific commit from Scratch main. | [Update tests](../../src/update/scratch.rs) and [bundle checks](../../scripts/scratch/check.sh) |
@@ -26,6 +27,12 @@ The `auto_arrows` tests cover saved preferences, typing, code, formatting and un
 Previously, `yy` followed by Paste in another app left the old clipboard contents in place. In Vim mode, yanking, deleting or changing text (`y`, `yy`, `d`, `x`, `c`, including Visual selections) now replaces the system clipboard. Whole lines include a final newline. Normal-mode `p` and `P` read the current clipboard, keeping Scratch formatting and treating external text literally. Text ending in a newline goes below or above the current line. Use the regular Paste shortcut for external images or rich HTML.
 
 Run `scripts/scratch/check.sh`. In a disposable note, yank a heading with `yy`, paste in a text editor, then use `p` in Scratch and check the heading style. Copy a word in the other app and check that `P` inserts it before the cursor. Quiet can replace this patch when its Vim register shares copies, deletions and changes with the system clipboard in both directions and preserves line placement and formatting.
+
+## Vim to-dos
+
+Previously, ⌘Enter worked only in Insert with Vim enabled. In Normal it toggles the current to-do. In Visual (`v`) and Visual Line (`V`) it flips each visible checkbox in the selection, including nested items, and leaves the selection in place. Ordinary text and folded children stay unchanged.
+
+Run `scripts/scratch/check.sh`. In a disposable note, press ⌘Enter on a to-do, then select it and another to-do with `Vj` and press ⌘Enter again. Both checkboxes should flip. Press `Esc` then `u` to undo the batch in one step. Quiet can replace this patch when its to-do shortcut covers Normal and both Visual modes with the same selection and undo behavior.
 
 ## Command palette
 
