@@ -113,11 +113,12 @@ impl RenderOnce for Separator {
 /// not cut at two (`line-clamp-2`): it is all a setting says of itself, and a settings page has no
 /// other place to read the rest (COMPONENTS.md, 卡片).
 #[derive(IntoElement)]
-pub struct Item { base: Div, title: SharedString, description: Option<SharedString>, actions: Vec<AnyElement>, stacked: bool }
+pub struct Item { base: Div, title: SharedString, badge: Option<AnyElement>, description: Option<SharedString>, actions: Vec<AnyElement>, stacked: bool }
 impl Styled for Item { fn style(&mut self) -> &mut StyleRefinement { self.base.style() } }
 impl ParentElement for Item { fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) { self.actions.extend(elements) } }
 impl Item {
-    pub fn new(title: impl Into<SharedString>) -> Self { Item { base: div(), title: title.into(), description: None, actions: vec![], stacked: false } }
+    pub fn new(title: impl Into<SharedString>) -> Self { Item { base: div(), title: title.into(), badge: None, description: None, actions: vec![], stacked: false } }
+    pub fn badge(mut self, badge: super::Badge) -> Self { self.badge = Some(badge.into_any_element()); self }
     /// The control under the words, the full width (a field or a choice on a phone, `settings::row`).
     pub fn stacked(mut self, on: bool) -> Self { self.stacked = on; self }
     pub fn description(mut self, s: Option<impl Into<SharedString>>) -> Self { self.description = s.map(Into::into); self }
@@ -125,12 +126,17 @@ impl Item {
 impl RenderOnce for Item {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let g = geo();
-        let Item { base: mut d, title, description, actions, stacked } = self;
+        let Item { base: mut d, title, badge, description, actions, stacked } = self;
         let caller = std::mem::take(d.style());
+        let title = div().text_size(px(g.text)).line_height(px(g.text * 1.375)).text_color(color::foreground()).truncate().child(label(title));
+        let title = match badge {
+            Some(badge) => div().flex().flex_wrap().items_center().gap(px(8.)).child(title).child(badge),
+            None => title,
+        };
         if stacked {
             let mut d = d.w_full().px(px(g.item_px)).py(px(g.item_py)).flex().flex_col().gap(px(14.))
                 .child(div().w_full().flex().flex_col().gap(px(4.))
-                    .child(div().text_size(px(g.text)).line_height(px(g.text * 1.375)).text_color(color::foreground()).truncate().child(label(title)))
+                    .child(title)
                     .when_some(description, |d, s| d.child(div().text_size(px(g.text)).line_height(px(g.text * 1.5)).text_color(color::muted_foreground()).child(crate::design::ui_text::ui_para(s)))))
                 .child(div().w_full().flex().flex_col().children(actions));
             d.style().refine(&caller);
@@ -141,7 +147,7 @@ impl RenderOnce for Item {
         // as a desktop's settings, nothing moves.
         let mut d = d.w_full().px(px(g.item_px)).py(px(g.item_py)).flex().flex_wrap().items_center().justify_between().gap(px(14.))
             .child(div().flex_grow(1.).flex_shrink(1.).flex_basis(px(200.)).min_w_0().flex().flex_col().gap(px(4.))
-                .child(div().text_size(px(g.text)).line_height(px(g.text * 1.375)).text_color(color::foreground()).truncate().child(label(title)))
+                .child(title)
                 .when_some(description, |d, s| d.child(div().text_size(px(g.text)).line_height(px(g.text * 1.5)).text_color(color::muted_foreground()).child(crate::design::ui_text::ui_para(s)))))
             .child(div().flex_none().max_w_full().flex().items_center().gap(px(8.)).children(actions));
         d.style().refine(&caller);

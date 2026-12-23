@@ -36,7 +36,11 @@ python3 scripts/scratch/quick-note.py
 
 ## Updating from About
 
-Settings → About shows the Quiet base version and the first eight characters of the Scratch build commit. The installer marks a modified checkout. Opening About or pressing **Check Now** fetches commit history only from GitHub’s `jaehong21/scratch-md` main into a separate cache. The count is the number of commits reachable from that branch and missing from the build, including merged history. An unpublished build may have no comparable history. Settings → Changelog continues to show Quiet release notes.
+Settings → About shows the Quiet base version and the first eight characters of the Scratch build commit. The installer marks a modified checkout. Opening About or pressing **Check Now** compares the installed commit with both `jaehong21/scratch-md` and `s1dashu/quiet-md` main. The two branches have separate refs in a private Git cache. Each count includes all commits reachable from that branch and missing from the build, including merged history. An unpublished build may have no comparable history.
+
+**Quiet upstream** also compares the base version with GitHub’s latest stable Quiet release. Quiet cuts releases on a separate branch, so the latest release can still be behind main. **Release notes** opens Quiet’s latest release on GitHub. Settings → Changelog keeps the notes bundled with this build. The Quiet row is read-only and never offers a download, merge or install.
+
+For regression checks, run `scripts/scratch/check.sh` and open About in a disposable library. Check that a matching release can show missing main commits, a newer release shows the base → latest version, and a failed lookup leaves the other results intact. **Check Now** must refresh both rows. This patch can be retired if upstream offers separate fork and upstream comparisons with a read-only release link.
 
 **Update Scratch** builds the displayed revision locally and restarts when ready. **Switch to main** does the same for a build outside main. Both run the installer from the fork’s source, so use them only while you trust that repository. The app must be running from `/Applications/Scratch.app` with the local build tools and signing identity available. The first release build can take several minutes. You can keep editing during the build.
 
