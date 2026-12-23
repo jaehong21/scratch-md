@@ -16,6 +16,8 @@ use std::sync::Arc;
 /// How many documents 最近浏览 lists.
 mod dialog;
 pub(crate) use dialog::{SearchAsk, SearchDialog};
+#[cfg(all(feature = "scratch", target_os = "macos"))]
+pub(crate) use dialog::scratch;
 
 pub(crate) const RECENT: usize = 20;
 /// Tags the search shows at most (the most used; while typing, the best matches).

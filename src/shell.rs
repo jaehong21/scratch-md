@@ -11,6 +11,8 @@ actions!(nav_history, [GoBack, GoForward, GoUp]);
 actions!(workspace, [ZoomInText, ZoomOutText, ResetTextZoom, EditMode, ReadMode, ToggleShortcuts]);
 // 复制路径 / 复制相对路径 of the page in front (`copy_path`).
 actions!(workspace, [CopyPath, CopyRelativePath]);
+#[cfg(all(feature = "scratch", target_os = "macos"))]
+actions!(workspace, [OpenCommandPalette]);
 /// ⌥⇧⌘C / ⌥⇧⌘R (bound in `app`): ⌥⌘C is 代码块 in documents and 复制样式 on boards.
 /// On PCs Shift+Alt+C / Shift+Alt+R, as VS Code's Windows Copy Path (`shortcuts::pc_binding`;
 /// never Ctrl+Alt, which Windows reads as AltGr).
