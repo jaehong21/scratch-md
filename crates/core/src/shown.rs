@@ -24,6 +24,15 @@ pub fn is_attachment(name: &str) -> bool {
     name.rsplit_once('.').filter(|(s, _)| !s.is_empty()).is_some_and(|(_, ext)| ATTACHMENTS.iter().any(|p| p.eq_ignore_ascii_case(ext)))
 }
 
+/// Scratch lists these in the sidebar without changing which files sync or decode in the editor.
+#[cfg(all(feature = "scratch", target_os = "macos"))]
+pub fn sidebar_media(name: &str) -> bool {
+    is_attachment(name) || name.rsplit_once('.').is_some_and(|(stem, ext)| !stem.is_empty() && matches!(ext.to_ascii_lowercase().as_str(),
+        "heic" | "heif" | "avif" | "tif" | "tiff" | "svg" | "ico" |
+        "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi" | "mpg" | "mpeg" | "wmv" | "3gp" |
+        "mp3" | "m4a" | "wav" | "aac" | "flac" | "ogg" | "opus" | "aiff"))
+}
+
 /// Pictures: a folder holding some shows as a folder (`layout::scan`), opened as a 瀑布流.
 pub const PICTURES: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
 

@@ -31,6 +31,10 @@ impl<'a> Tree<'a> {
     /// direction, 手动排序 global or not. The top level and folders following the global
     /// setting sort by `order` (`None`: the hand order, under which overrides are not used).
     pub fn with_overrides(entries: &'a [Entry], order: Option<crate::page_order::Order>, overrides: Option<&crate::page_order::FolderSorts>) -> Self {
+        Self::with_leaves(entries, &[], order, overrides)
+    }
+
+    pub(crate) fn with_leaves(entries: &'a [Entry], leaves: &'a [Entry], order: Option<crate::page_order::Order>, overrides: Option<&crate::page_order::FolderSorts>) -> Self {
         // Only folders take children. Every step over all entries is one lookup in
         // this small table, not a set of every id: the tree is rebuilt each frame
         // the sidebar draws, and a vault of 15,000 notes made that 5 ms a frame.
@@ -47,7 +51,7 @@ impl<'a> Tree<'a> {
         let mut roots: Vec<&Entry> = vec![];
         let mut kids: Vec<Vec<&Entry>> = vec![vec![]; fids.len()];
         let mut lifted: Vec<(&Entry, usize)> = vec![];
-        for e in entries.iter().filter(shown) {
+        for e in entries.iter().filter(shown).chain(leaves) {
             match parent(e) {
                 Some(p) => { kids[p].push(e); lifted.push((e, p)); }
                 None => roots.push(e),

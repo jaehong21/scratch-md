@@ -90,6 +90,8 @@ pub(super) struct Scan {
     /// directly in each (files relative to the library): a folder of pictures shows unless every
     /// picture in it is a document's (`Store::list_with`).
     pub pictured: Vec<(String, Vec<String>)>,
+    #[cfg(all(feature = "scratch", target_os = "macos"))]
+    pub media: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 impl Scan {
@@ -160,14 +162,27 @@ pub(super) fn scan_observing(root: &Path, ours: &mut dyn FnMut(&str, &Path, DocK
                     (false, p) => { pictured |= p; out.empty.push(child); }
                 }
             } else if kind.fs_is_file() && let Some((k, md)) = crate::doc_kind::DocKind::of_name(&name) && !stem_of(&name).is_empty() {
-                if crate::shown::ignored(rules, &child, false) || !ours(&child, &dir.join(&name), k, md) { out.left.push(child); }
+                let ignored = crate::shown::ignored(rules, &child, false);
+                if ignored || !ours(&child, &dir.join(&name), k, md) {
+                    shows |= cfg!(all(feature = "scratch", target_os = "macos")) && !ignored;
+                    out.left.push(child);
+                }
                 else { out.docs.push(child); shows = true; }
             } else if kind.is_symlink() && let Some((k, md)) = crate::doc_kind::DocKind::of_name(&name) && !stem_of(&name).is_empty() && !dir.join(&name).fs_is_dir() {
                 // A link to a file (`links`): listed as that file, and still when the file is gone.
                 let path = dir.join(&name);
                 if crate::shown::ignored(rules, &child, false) || path.fs_exists() && !ours(&child, &path, k, md) { out.left.push(child); }
                 else { out.docs.push(child); shows = true; }
-            } else if kind.fs_is_file() && crate::shown::is_picture(&name) && !crate::shown::ignored(rules, &child, false) { pics.push(child); }
+            } else if kind.fs_is_file() {
+                #[cfg(all(feature = "scratch", target_os = "macos"))]
+                if !crate::shown::ignored(rules, &child, false) {
+                    // Keep the enclosing folder even when no file in it has a sidebar row.
+                    shows = true;
+                    if crate::shown::sidebar_media(&name) { out.media.entry(rel.to_owned()).or_default().push(name); }
+                    continue
+                }
+                if crate::shown::is_picture(&name) && !crate::shown::ignored(rules, &child, false) { pics.push(child); }
+            }
         }
         rules.truncate(rules.len() - n_rules);
         pictured |= !pics.is_empty();

@@ -214,6 +214,15 @@ impl SharedStore {
     /// Where a 快速笔记 goes: the top-level folder picked in Settings while it is open, else the first open one.
     pub fn quick_note_folder(&self) -> Option<String> { self.0.borrow().tops.quick_note_folder(&crate::prefs::prefs().quick_note_folder).map(|r| r.key.clone()) }
     pub fn top_path(&self, key: &str) -> Option<PathBuf> { self.0.borrow().tops.folder(key).map(|r| r.path.clone()) }
+
+    #[cfg(all(feature = "scratch", target_os = "macos"))]
+    pub(crate) fn with_sidebar_media(&self, folder: &Entry, visit: impl FnOnce(&[String])) {
+        let sh = self.0.borrow();
+        if let Some(store) = sh.tops.folder(&folder.top).and_then(|f| f.store.as_ref()) {
+            let dir = if top_of_row(&folder.id).is_some() { "" } else { &folder.meta.rel };
+            visit(store.sidebar_media(dir));
+        }
+    }
     /// The top-level folder `id` is in (a top-level folder's row: that top-level folder).
     pub fn top_of(&self, id: &str) -> Option<String> {
         if let Some(k) = top_of_row(id) { return Some(k.to_string()); }
@@ -839,6 +848,31 @@ mod tests {
         let mut tops = TopFolders::transient();
         tops.add(&o).unwrap(); tops.add(&o.join("inner")).unwrap();
         (o, SharedStore::with_top_folders(tops))
+    }
+
+    #[cfg(all(feature = "scratch", target_os = "macos"))]
+    #[test]
+    fn scratch_sidebar_media_follow_expansion_in_each_top_folder() {
+        use crate::page_order::{Order, PageSort, SortDir};
+        let (_dir, mut store) = nested("슬라이드.PDF", "pdf");
+        let entries = crate::entries::Entries::from(store.list());
+        let mut sidebar = crate::sidebar_tree::Sidebar::default();
+        let order = Order { field: PageSort::Title, dir: SortDir::Asc, folders_first: true };
+        let overrides = Rc::default();
+        let rows = |s: &crate::sidebar_tree::Sidebar| s.rows(&entries, (entries.generation(), 0), order, Rc::clone(&overrides), &store);
+        sidebar.expanded.extend(entries.iter().filter(|e| top_of_row(&e.id).is_some()).map(|e| e.id.clone()));
+        let folder = entries.iter().find(|e| e.meta.rel == "inner").unwrap();
+        let media = |s: &crate::sidebar_tree::Sidebar| rows(s).iter().filter(|r| crate::sidebar_tree::is_media(&r.entry.id)).map(|r| {
+            assert_eq!(r.entry.title, "슬라이드.PDF");
+            assert!(!crate::sidebar_batch::Batch::default().accepts(&r.entry));
+            r.entry.id.clone()
+        }).collect::<Vec<_>>();
+        assert_eq!(media(&sidebar).len(), 1);
+        assert!(sidebar.drag.has_children(&folder.id));
+        sidebar.expanded.insert(folder.id.clone());
+        let both = media(&sidebar);
+        assert_eq!(both.len(), 2);
+        assert_ne!(both[0], both[1]);
     }
 
     fn ids(s: &mut SharedStore, rel_end: &str) -> (String, String) {

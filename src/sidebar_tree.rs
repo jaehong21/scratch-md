@@ -6,6 +6,10 @@ use std::cell::Cell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
+pub(crate) fn is_media(id: &str) -> bool {
+    cfg!(all(feature = "scratch", target_os = "macos")) && id.starts_with("media:")
+}
+
 #[derive(Default)]
 pub(crate) struct Sidebar {
     /// A row carried, the rows' springs and fades, 置顶's drag (`sidebar_drag`).

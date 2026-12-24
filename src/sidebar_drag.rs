@@ -198,6 +198,16 @@ impl SidebarDrag {
 
 /// A row's face without its controls: the drag ghost and rows on their way out. Folders keep one glyph, open or not.
 pub(crate) fn row_face(e: &Entry) -> Div {
+    if crate::sidebar_tree::is_media(&e.id) && let Some((name, ext)) = e.title.rsplit_once('.') {
+        return div().h(px(crate::sidebar::ROW_H)).w_full().pl(px(6.)).pr(px(8.)).flex().items_center()
+            .text_color(Theme::sidebar_text()).text_size(px(crate::theme::ui_font()))
+            .child(div().size(px(20.)).flex_none().flex().items_center().justify_center()
+                .child(icon("file-text", crate::sidebar::ROW_ICON, Theme::icon())))
+            .child(div().pl(px(9.)).flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis()
+                .child(ui_text(name.to_owned()).strut()))
+            .child(div().flex_none().pl(px(5.)).text_size(px(crate::theme::ui_font() - 3.)).font_weight(FontWeight::MEDIUM)
+                .text_color(Theme::text_caption()).child(ext.to_ascii_uppercase()));
+    }
     div().h(px(crate::sidebar::ROW_H)).w_full().pl(px(6.)).flex().items_center()
         .child(div().size(px(20.)).flex_none().flex().items_center().justify_center().map(|d| match &e.icon {
             _ if e.meta.folder.is_some() && e.note.is_none() => d.child(icon("folder", crate::sidebar::ROW_ICON, Theme::icon())),

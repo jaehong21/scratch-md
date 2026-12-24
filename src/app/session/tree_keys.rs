@@ -54,6 +54,7 @@ impl Workspace {
         match k.key.as_str() {
             "enter" | "space" | "f2" if at.is_some() => {
                 let id = id_at(at.unwrap());
+                if k.key == "f2" && crate::sidebar_tree::is_media(&id) { return true }
                 match k.key.as_str() {
                     "f2" => self.start_rename(&id, window, cx),
                     "space" => { self.sidebar_click(&id, window, cx); window.focus(&self.focus, cx); }
@@ -64,6 +65,7 @@ impl Workspace {
             }
             _ if menu => {
                 let Some(i) = at else { return false };
+                if crate::sidebar_tree::is_media(&rows[i].0) { return true }
                 let Some(b) = self.tree_row_box(i, cx) else { return false };
                 let pos = point(b.left() + px(24.), b.bottom());
                 self.row_menu = Some(self.row_menu_at(id_at(i), pos, false, window));
