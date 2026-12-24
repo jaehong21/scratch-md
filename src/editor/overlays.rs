@@ -1616,14 +1616,14 @@ impl Editor {
             _ => return None,
         };
         let sel = self.core.sel;
-        if self.core.cell_sel.is_some() || self.toolbar_hidden || self.painter.as_ref().is_some_and(|p| p.painted) || matches!(self.menu, Some(Menu::Equation { .. })) || self.dragging || sel.is_collapsed() || self.core.in_block_mode() || self.slash.is_some() {
+        if self.core.cell_sel.is_some() || self.toolbar_hidden || self.painter.as_ref().is_some_and(|p| p.painted) || matches!(self.menu, Some(Menu::Equation { .. })) || self.dragging || self.core.in_block_mode() || self.slash.is_some() {
             return None;
         }
         if !self.toolbar_focused(window, cx) {
             return None;
         }
-        let (s, e) = self.core.ordered();
-        if s.block == TITLE {
+        let (s, e) = self.format_bounds();
+        if s == e || s.block == TITLE {
             return None;
         }
         let (sp, _) = self.point_of(s)?;

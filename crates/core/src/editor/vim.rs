@@ -275,6 +275,19 @@ impl VimState {
         Some(ra..rb)
     }
 
+    /// A drag ends after the last selected grapheme; Visual puts its cursor on it.
+    #[cfg(feature = "scratch")]
+    pub fn visual_from_drag(&mut self, core: &mut Core) {
+        self.mode = VimMode::VisualChar;
+        let (start, end) = core.ordered();
+        let last = prev_pos_in_block(core, end);
+        if core.sel.anchor == start {
+            core.sel.head = last;
+        } else {
+            core.sel.anchor = last;
+        }
+    }
+
     /// What ⌘B and the other format keys work on outside Insert: the Visual selection with the character under the
     /// caret (whole lines in `V`), else the word the caret is on. None in Insert, and on a blank.
     pub fn format_range(&self, core: &Core) -> Option<Selection> {
@@ -282,7 +295,7 @@ impl VimState {
             VimMode::Insert => return None,
             VimMode::Normal => resolve_text_object(core, 'w', true).filter(|(a, b)| core.text_of(a.block).is_some_and(|t| !t.text[a.offset..b.offset].trim().is_empty()))?,
             VimMode::VisualChar | VimMode::VisualLine => {
-                let (a, b) = order_pair(core, core.sel.anchor, core.sel.head);
+                let (a, b) = core.ordered();
                 if self.mode == VimMode::VisualLine { (line_start_pos(core, a), line_end_pos(core, b)) } else { (a, inclusive_visual_end(core, a, b)) }
             }
         };
@@ -2627,6 +2640,32 @@ mod tests {
         type_seq(&mut vim, &mut core, "o");
         assert_eq!(vim.mode, VimMode::Insert);
         assert_eq!(core.text_of(id).unwrap().text, "  let b = 2;\n  ");
+    }
+
+    #[cfg(feature = "scratch")]
+    #[test]
+    fn visual_link_matches_highlight_and_drag_in_both_directions() {
+        for (offset, keys, end) in [(0, "v4l", 5), (4, "v4h", 5), (0, "v", 1), (0, "V", 8)] {
+            let mut core = doc_with(&["F-ALF끝"]);
+            let mut vim = VimState::default();
+            let id = core.doc.blocks[0].id;
+            core.sel = Selection::caret(Pos::new(id, offset));
+            type_seq(&mut vim, &mut core, keys);
+            let before = core.sel;
+            let range = vim.format_range(&core).unwrap();
+            assert_eq!(range, Selection { anchor: Pos::new(id, 0), head: Pos::new(id, end) });
+            assert_eq!(vim.visual_range_in(&core, id, &core.units()), Some(0..end));
+            vim.format(&mut core, |c| c.apply_marks(|m| m.link = Some("https://example.org".into())));
+            assert_eq!(core.sel, before);
+            let text = core.text_of(id).unwrap();
+            assert!(text.all_marks(0..end, |m| m.link.is_some()));
+            assert!(!text.spans().any(|(r, m)| r.end > end && m.link.is_some()));
+            for (anchor, head) in [(range.anchor, range.head), (range.head, range.anchor)] {
+                core.sel = Selection { anchor, head };
+                vim.visual_from_drag(&mut core);
+                assert_eq!(vim.format_range(&core), Some(range));
+            }
+        }
     }
 
     #[test]

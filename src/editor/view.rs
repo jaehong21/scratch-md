@@ -1708,9 +1708,14 @@ impl Editor {
     pub(super) fn selection_to_equation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.core.extra.clear();
         self.core.clear_block_sel();
+        let before = self.core.sel;
+        let visual = self.visual_selection();
+        if let Some(sel) = visual { self.core.sel = sel; }
         let Some(p) = self.core.selection_to_equation() else {
+            self.core.sel = before;
             return self.toast_kind(crate::editor_ui::ToastKind::Info, crate::l10n::text("只有同一段里的文字能转为公式"), cx);
         };
+        if visual.is_some() { self.vim.enter_normal(&mut self.core); }
         self.changed(window, cx);
         self.open_equation_editor(p, window, cx);
     }
@@ -1913,13 +1918,13 @@ impl Editor {
             return any;
         }
         if self.core.sel.anchor.block == self.core.sel.head.block {
-            let (s, e) = self.core.ordered();
+            let (s, e) = self.format_bounds();
             let id = s.block;
             return id != TITLE && !self.core.is_hidden(id) && s.offset < e.offset
                 && self.core.text_of(id).is_some_and(|t| t.all_marks(s.offset..e.offset, get));
         }
         let us = self.core.units();
-        let (s, e) = self.core.ordered_in(&us);
+        let (s, e) = self.visual_selection().map_or_else(|| self.core.ordered_in(&us), |s| (s.anchor, s.head));
         let (Some(si), Some(ei)) = (us.iter().position(|u| u.id == s.block), us.iter().position(|u| u.id == e.block)) else { return false };
         let mut any = false;
         for (i, u) in us.iter().enumerate().take(ei + 1).skip(si).filter(|(_, u)| u.text && u.id != TITLE) {
@@ -3543,8 +3548,8 @@ impl Editor {
             return self.open_equation_editor(Pos::new(pos.block, ix), window, cx);
         }
         // A plain click opens a link (the caret still lands).
-        if ev.click_count == 1 && !ev.modifiers.shift && self.link_under(ev.position).is_some() {
-            self.link_press(pos);
+        if ev.click_count == 1 && !ev.modifiers.shift && let Some(hit) = self.link_under(ev.position) {
+            self.link_press(hit);
         } else if ev.click_count == 1 && !ev.modifiers.shift && let Some((_, tag)) = self.tag_under(ev.position) {
             self.tag_press(tag);
         }

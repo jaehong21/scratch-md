@@ -28,6 +28,12 @@ Previously, `yy` followed by Paste in another app left the old clipboard content
 
 Run `scripts/scratch/check.sh`. In a disposable note, yank a heading with `yy`, paste in a text editor, then use `p` in Scratch and check the heading style. Copy a word in the other app and check that `P` inserts it before the cursor. Quiet can replace this patch when its Vim register shares copies, deletions and changes with the system clipboard in both directions and preserves line placement and formatting.
 
+## Link clicks and Vim selections
+
+Clicking anywhere on a linked glyph opens its URL, including the right half of a one-character label such as `#`. Visual (`v`) and Visual Line (`V`) show the mouse selection toolbar. ⌘K and its link button include both endpoints and keep the selection for further formatting.
+
+Run `scripts/scratch/check.sh`. In a disposable note, click both halves of a linked `#`. Select `F-ALF` backwards with `v4h`, apply a link, and check both Fs. Repeat with a single character, `V`, and a mouse drag ending just before another character. Quiet can replace these changes when clicks follow the hit glyph and Visual selections share toolbar and link bounds with the highlight.
+
 ## Vim to-dos
 
 Previously, ⌘Enter worked only in Insert with Vim enabled. In Normal it toggles the current to-do. In Visual (`v`) and Visual Line (`V`) it flips each visible checkbox in the selection, including nested items, and leaves the selection in place. Ordinary text and folded children stay unchanged.

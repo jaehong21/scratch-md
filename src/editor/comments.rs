@@ -403,12 +403,13 @@ impl Editor {
     pub fn start_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.preview { self.read_only_toast(cx); return }
         let block_sel = self.core.block_sel;
-        if self.core.comment_targets().is_empty() {
+        let (sel, empty) = self.read_selection(|core| (core.sel, core.comment_targets().is_empty()));
+        if empty {
             self.toast_with(crate::design::Toast::new(ToastKind::Info, tr("先选中文字或块", "Select some text or a block first")), cx);
             return;
         }
         self.menu = None;
-        self.cm.draft = Some(Draft { sel: self.core.sel, block_sel, page: false, focused: false });
+        self.cm.draft = Some(Draft { sel, block_sel, page: false, focused: false });
         self.open_draft(window, cx);
     }
 

@@ -34,7 +34,7 @@ impl Editor {
     }
 
     fn take_format(&mut self, keep: bool) {
-        let Some(mut brush) = self.core.pick_format() else { return };
+        let Some(mut brush) = self.read_selection(|core| core.pick_format()) else { return };
         // Markdown has no colours to carry (颜色 is not offered there).
         if self.markdown { (brush.text_color, brush.bg_color) = (None, None) }
         self.painter = Some(Painter { brush, keep, down: false, painted: false });

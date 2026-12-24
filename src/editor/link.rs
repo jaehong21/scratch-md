@@ -111,6 +111,8 @@ pub struct LinkUi {
     shown: u64,
     /// The panel's text and link when it opened.
     orig: (String, String),
+    /// Only selection commands link the full Visual range; card edits target one link.
+    visual: bool,
     /// A plain press on a link: opened on release unless it became a drag.
     pub(super) click: Option<String>,
     /// Where a link or an @文档 pressed opens: ⌘ (Ctrl) held, a tab behind.
@@ -133,6 +135,7 @@ impl Editor {
         let link = link_at(t, range.start).filter(|(r, _)| r.end >= range.end).map(|(_, l)| l).unwrap_or_default();
         self.hide_link_card(cx);
         self.link_ui.orig = (text.clone(), link.clone());
+        self.link_ui.visual = false;
         // 13pt inputs (the fields are made with the 14pt default).
         for f in [&self.link_text_field, &self.link_field] {
             f.update(cx, |f, _| {
@@ -159,7 +162,7 @@ impl Editor {
     /// ⌘K / the toolbar / slash 链接: a selection asks for a URL only; a
     /// caret inside a link edits it; elsewhere a new link is inserted.
     pub fn link_from_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (s, e) = self.core.ordered();
+        let (s, e) = self.format_bounds();
         if s.block == TITLE || self.core.is_code(s.block) {
             return;
         }
@@ -173,6 +176,7 @@ impl Editor {
         }
         let end = if s.block == e.block { e.offset } else { self.core.len_of(s.block) };
         self.open_link_panel(s.block, s.offset..end, true, window, cx);
+        self.link_ui.visual = cfg!(feature = "scratch") && self.vim_in_visual();
     }
 
     pub(super) fn link_input_ok(&self, cx: &App) -> bool {
@@ -240,11 +244,15 @@ impl Editor {
             _ if outside.is_some() => outside.clone().unwrap_or_default(),
             _ => normalize(&link),
         };
-        if self.core.extra.is_empty() && text == orig_text && (link == orig_link || url == orig_link) {
+        if !self.link_ui.visual && self.core.extra.is_empty() && text == orig_text && (link == orig_link || url == orig_link) {
             return;
         }
         if !file && !anchor && outside.is_none() && !contains_url(&url) {
             return self.toast(crate::l10n::tr("请输入有效的链接", "Enter a valid link"), cx);
+        }
+        if self.link_ui.visual && self.vim_in_visual() {
+            self.vim.format(&mut self.core, |core| core.apply_marks(|m| m.link = Some(url.clone())));
+            return self.changed(window, cx)
         }
         if only_link && !self.core.extra.is_empty() {
             self.core.apply_marks(|m| m.link = Some(url.clone()));
@@ -630,8 +638,9 @@ impl Editor {
     // ---- click
 
     /// A plain press on a link remembers it; the release opens it.
-    pub(super) fn link_press(&mut self, p: Pos) {
-        self.link_ui.click = self.core.text_of(p.block).and_then(|t| link_at(t, p.offset)).map(|(_, l)| l);
+    pub(super) fn link_press(&mut self, hit: LinkRef) {
+        // The nearest caret on the right half of the last glyph lies outside the link.
+        self.link_ui.click = self.link_url(&hit);
     }
 
     /// A plain press on a `#标签`: the release searches for it, as a tag chip in 属性 does.
@@ -721,12 +730,12 @@ impl Editor {
             .on_hover(cx.listener(|e, h: &bool, _, cx| e.tb_drop_over(Menu::TbMore, 1, *h, cx)))
             .child(menu_item("tm-search", "search", crate::l10n::text("文档库内搜索")).on_click(cx.listener(|e, _, _, cx| {
                 e.menu = None;
-                let q = e.core.selected_text();
+                let q = e.read_selection(|core| core.selected_text());
                 cx.emit(super::view::EditorEvent::Search(q));
             })))
             .child(menu_item("tm-web", "globe", crate::l10n::text("网页搜索")).on_click(cx.listener(|e, _, _, cx| {
                 e.menu = None;
-                let q = e.core.selected_text();
+                let q = e.read_selection(|core| core.selected_text());
                 open(cx, &web_search_url(&q));
                 cx.notify();
             })))
@@ -768,6 +777,35 @@ use crate::input::TextField;
 mod tests {
     use super::{contains_url, is_link_input, link_at, normalize, openable};
     use crate::model::{Marks, RichText};
+
+    #[cfg(feature = "scratch")]
+    #[gpui::test]
+    fn pressing_the_right_half_of_a_hash_keeps_its_link(cx: &mut gpui::TestAppContext) {
+        use super::Editor;
+        use crate::model::{Block, BlockKind, Document};
+        use gpui::{AppContext, Modifiers, MouseButton, point, px, size};
+        let mut text = RichText::plain("CoS: ");
+        text.push("#", Marks { link: Some("https://example.org".into()), ..Default::default() });
+        let block = Block::new(BlockKind::Text, text);
+        let id = block.id;
+        let doc = Document { blocks: vec![block], ..Default::default() };
+        let (editor, mut vcx) = crate::design::kit::test_window(cx, move |w, cx| cx.new(|cx| Editor::new(doc, 0, None, w, cx)));
+        vcx.simulate_resize(size(px(1100.), px(800.)));
+        vcx.run_until_parked();
+        let p = vcx.update(|w, cx| {
+            w.refresh();
+            w.draw(cx).clear(cx);
+            let cache = editor.read(cx).cache.borrow();
+            let r = cache[&id].rects_for(5..6)[0];
+            point(r.right() - r.size.width * 0.2, r.center().y)
+        });
+        vcx.simulate_mouse_down(p, MouseButton::Left, Modifiers::default());
+        vcx.update(|_, cx| {
+            let e = editor.read(cx);
+            assert_eq!(e.core.sel.head.offset, 6);
+            assert_eq!(e.link_ui.click.as_deref(), Some("https://example.org"));
+        });
+    }
 
     #[test]
     fn input_rule() {

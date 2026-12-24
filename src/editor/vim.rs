@@ -54,6 +54,26 @@ impl Editor {
 
     pub(super) fn vim_in_visual(&self) -> bool { self.vim_enabled() && !self.vim.flash.active && self.vim.is_visual() }
 
+    pub(super) fn visual_selection(&self) -> Option<Selection> {
+        if cfg!(feature = "scratch") && self.vim_in_visual() && !self.core.in_block_mode() && self.core.cell_sel.is_none() {
+            self.vim.format_range(&self.core)
+        } else { None }
+    }
+
+    /// Ordered, half-open bounds of the highlighted text, including a lone Visual cursor.
+    pub(super) fn format_bounds(&self) -> (Pos, Pos) {
+        self.visual_selection().map_or_else(|| self.core.ordered(), |s| (s.anchor, s.head))
+    }
+
+    /// Let toolbar commands read the highlighted range without moving the Vim cursor.
+    pub(super) fn read_selection<T>(&mut self, read: impl FnOnce(&super::core::Core) -> T) -> T {
+        let before = self.core.sel;
+        if let Some(sel) = self.visual_selection() { self.core.sel = sel; }
+        let result = read(&self.core);
+        self.core.sel = before;
+        result
+    }
+
     pub(super) fn vim_visual_range_in(&self, id: BlockId, units: &[super::core::Unit]) -> Option<Range<usize>> {
         self.vim_in_visual().then(|| self.vim.visual_range_in(&self.core, id, units)).flatten()
     }
@@ -74,6 +94,9 @@ impl Editor {
         if !self.vim_enabled() { return }
         if self.vim.mode == VimMode::Insert { return self.vim.insert_moved(&mut self.core) }
         if !self.core.sel.is_collapsed() && !self.core.in_block_mode() {
+            #[cfg(feature = "scratch")]
+            self.vim.visual_from_drag(&mut self.core);
+            #[cfg(not(feature = "scratch"))]
             if self.vim.mode == VimMode::Normal { self.vim.mode = VimMode::VisualChar; }
         } else {
             self.vim.enter_normal(&mut self.core);
@@ -145,7 +168,7 @@ impl Editor {
         if goal != self.goal_x { self.goal_x = goal; self.caret_row_end = None; }
         let Some(cmd) = outcome.view_cmd else {
             if outcome.changed {
-                self.toolbar_hidden = true;
+                self.toolbar_hidden = !cfg!(feature = "scratch") || !self.vim_in_visual();
                 self.changed(window, cx);
             } else {
                 cx.notify();
@@ -183,7 +206,7 @@ impl Editor {
     fn vim_rows(&mut self, rows: usize, down: bool, extend: bool, window: &mut Window, cx: &mut Context<Self>) {
         for _ in 0..rows { self.move_v_vim(down, extend); }
         self.vim.post_vertical_move(&mut self.core);
-        self.toolbar_hidden = true;
+        self.toolbar_hidden = !cfg!(feature = "scratch") || !self.vim_in_visual();
         self.changed(window, cx);
     }
 
