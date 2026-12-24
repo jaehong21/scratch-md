@@ -21,13 +21,13 @@ impl Batch {
 
     /// A row 批量管理 can check: not a heading, and in the top-level folder it was entered from.
     pub(crate) fn in_scope(&self, id: &str, entries: &[Entry]) -> bool {
-        if crate::shared_store::top_of_row(id).is_some() { return false; }
+        if crate::shared_store::top_of_row(id).is_some() || crate::sidebar_tree::is_media(id) { return false; }
         if self.ids.is_none() { return true; }
         self.top.as_ref().is_none_or(|k| entries.iter().any(|e| e.id == id && &e.top == k))
     }
 
     pub(crate) fn accepts(&self, e: &Entry) -> bool {
-        crate::shared_store::top_of_row(&e.id).is_none() && (!self.on() || self.top.as_ref().is_none_or(|k| k == &e.top))
+        !crate::sidebar_tree::is_media(&e.id) && crate::shared_store::top_of_row(&e.id).is_none() && (!self.on() || self.top.as_ref().is_none_or(|k| k == &e.top))
     }
 
     pub(crate) fn select(&mut self, ids: Vec<String>) {

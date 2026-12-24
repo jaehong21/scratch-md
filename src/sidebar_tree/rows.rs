@@ -44,21 +44,41 @@ pub(crate) struct Laid {
 impl Sidebar {
     /// The tree's rows as shown (folded folders' insides left out), each with its depth; while a
     /// row is carried, without it and what is inside it.
-    pub(crate) fn rows(&self, entries: &crate::entries::Entries, key: (u64, u64), order: crate::page_order::Order, overrides: Rc<crate::page_order::FolderSorts>) -> Rc<Vec<Row>> {
+    pub(crate) fn rows(&self, entries: &crate::entries::Entries, key: (u64, u64), order: crate::page_order::Order, overrides: Rc<crate::page_order::FolderSorts>, _store: &crate::shared_store::SharedStore) -> Rc<Vec<Row>> {
         let mut c = self.drag.rows.borrow_mut();
         // 文件夹级排序 travels with the rows: a new map (`set_override`) is a new `Rc`.
         if c.key != key || c.order != Some(order) || !Rc::ptr_eq(&c.overrides, &overrides) || c.expanded != self.expanded {
-            c.rows = crate::tree::Tree::with_overrides(entries, Some(order), Some(&overrides)).rows(|id| self.expanded.contains(id)).into_iter()
-                .map(|(e, depth)| Row { entry: Rc::new(crate::tree::face(e)), depth }).collect::<Vec<_>>().into();
             // A folder's 正文 is its own row, not something inside it.
             let notes: HashSet<&str> = entries.iter().filter_map(|e| e.note.as_deref()).collect();
             let parents = entries.iter().filter(|e| !notes.contains(e.id.as_str())).filter_map(|e| e.meta.parent.clone()).collect();
+            #[cfg(all(feature = "scratch", target_os = "macos"))]
+            let (parents, leaves) = {
+                let mut parents: HashSet<String> = parents;
+                let mut leaves = vec![];
+                for folder in entries.iter().filter(|e| e.meta.folder.is_some()) {
+                    _store.with_sidebar_media(folder, |names| {
+                        if names.is_empty() { return }
+                        parents.insert(folder.id.clone());
+                        if !self.expanded.contains(&folder.id) { return }
+                        for name in names {
+                            let meta = crate::store::Meta { parent: Some(folder.id.clone()), ..Default::default() };
+                            leaves.push(Entry { id: format!("media:{}/{name}", folder.id), title: name.clone(), top: folder.top.clone(), meta,
+                                icon: None, body: Default::default(), props: None, reminders: vec![], links: vec![], note: None, tags: vec![], aliases: vec![] });
+                        }
+                    });
+                }
+                (parents, leaves)
+            };
+            #[cfg(not(all(feature = "scratch", target_os = "macos")))]
+            let leaves = [];
+            c.rows = crate::tree::Tree::with_leaves(entries, &leaves, Some(order), Some(&overrides)).rows(|id| self.expanded.contains(id)).into_iter()
+                .map(|(e, depth)| Row { entry: Rc::new(crate::tree::face(e)), depth }).collect::<Vec<_>>().into();
             let mut by_id: Vec<usize> = (0..c.rows.len()).collect();
             by_id.sort_by(|&a, &b| c.rows[a].entry.id.cmp(&c.rows[b].entry.id));
             *c = RowCache { by_id: by_id.into(), key, order: Some(order), overrides, expanded: self.expanded.clone(), rows: std::mem::take(&mut c.rows), parents };
         }
         let Some(drag) = self.drag.active.as_ref().filter(|d| d.started) else { return c.rows.clone() };
-        Rc::new(c.rows.iter().filter(|r| !drag.excluded.contains(&r.entry.id)).cloned().collect())
+        Rc::new(c.rows.iter().filter(|r| !drag.excluded.contains(&r.entry.id) && !r.entry.meta.parent.as_ref().is_some_and(|p| drag.excluded.contains(p))).cloned().collect())
     }
 
     /// Whether row `id` opens (a folder, a page with child pages).
@@ -216,7 +236,7 @@ impl Sidebar {
         }
         let index = rows.iter().enumerate().filter(|(i, _)| y > top_of(*i) + crate::sidebar::ROW_H / 2.).count();
         Some(match rows.get(index) {
-            Some(r) => SidebarDropAt { parent: r.entry.meta.parent.clone(), slot: Some((index, r.depth)), before: Some(r.entry.id.clone()) },
+            Some(r) => SidebarDropAt { parent: r.entry.meta.parent.clone(), slot: Some((index, r.depth)), before: (!super::is_media(&r.entry.id)).then(|| r.entry.id.clone()) },
             None => SidebarDropAt { parent: None, slot: Some((index, 0)), before: None },
         })
     }

@@ -59,7 +59,7 @@ impl Workspace {
 
     fn drag_rows(&self, cx: &App) -> Rc<Vec<Row>> {
         let page = self.folder_page.read(cx);
-        self.sidebar.read(cx).rows(&self.entries, self.list_key(), page.order(), page.overrides().clone())
+        self.sidebar.read(cx).rows(&self.entries, self.list_key(), page.order(), page.overrides().clone(), &self.store)
     }
 
     pub(crate) fn arm_folder_drag(&mut self, id: &str, at: Point<Pixels>, cx: &mut Context<Self>) {
@@ -181,7 +181,7 @@ impl Workspace {
         // top-level folders' rows too: a drop that only reorders them springs back, saying why.
         let reorder = !cancel && held.as_ref() == Some(&parent) && self.level_order(parent.as_deref(), cx).field != crate::folder_page::PageSort::Manual;
         let level = parent.clone();
-        let before = rows.get(index).filter(|r| r.entry.meta.parent == parent).map(|r| r.entry.id.clone());
+        let before = rows.get(index).filter(|r| r.entry.meta.parent == parent && !crate::sidebar_tree::is_media(&r.entry.id)).map(|r| r.entry.id.clone());
         // A top-level folder: the order of the headings, written to folders.json under 手动排序
         // (`reorder` cancels it first); the same order again means nothing to write.
         let tops = top.as_ref().map(|k| {
@@ -205,7 +205,7 @@ impl Workspace {
             self.tops_changed(cx);
         } else if !cancel && let Some(sel) = self.batch.read(cx).ids.clone().filter(|b| b.len() > 1 && b.contains(&movement.id)) {
             // the checked rows go together, in the list's order, before the first sibling there not among them
-            let before = rows.iter().skip(index).filter(|r| r.entry.meta.parent == movement.parent).map(|r| r.entry.id.clone()).find(|id| !sel.contains(id));
+            let before = rows.iter().skip(index).filter(|r| r.entry.meta.parent == movement.parent && !crate::sidebar_tree::is_media(&r.entry.id)).map(|r| r.entry.id.clone()).find(|id| !sel.contains(id));
             let checked = self.batch.read(cx).checked(&self.entries);
             self.place_docs(&checked, movement.parent.clone(), before, crate::l10n::tr("拖拽移动", "Drag move"), cx);
         } else if !cancel {
@@ -261,7 +261,17 @@ impl Workspace {
         let laid = self.sidebar.update(cx, |s, _| s.step(rows, width, renaming, viewport_h, dt, batch.as_deref()));
         if laid.moving { window.request_animation_frame(); }
         let sidebar = self.sidebar.downgrade();
-        crate::sidebar_tree::rows::rows_view(laid, |r| self.doc_row(&r.entry, "doc", 0, r.entry.meta.folder.is_some(), cx).into_any_element(), sidebar)
+        crate::sidebar_tree::rows::rows_view(laid, |r| {
+            if crate::sidebar_tree::is_media(&r.entry.id) {
+                use crate::ui::TipExt;
+                let id = r.entry.id.clone();
+                return row_face(&r.entry).id(SharedString::from(id.clone())).relative().cursor_default()
+                    .when(self.sidebar.read(cx).lit.as_ref() == Some(&id), |d| d.child(crate::design::focus::ring(crate::sidebar::ROW_R)))
+                    .tip(&r.entry.title, None)
+                    .on_click(cx.listener(move |w, _, window, cx| w.sidebar_click(&id, window, cx))).into_any_element();
+            }
+            self.doc_row(&r.entry, "doc", 0, r.entry.meta.folder.is_some(), cx).into_any_element()
+        }, sidebar)
     }
 
     /// A click on a row. A folder's row folds or unfolds it in one click, as Obsidian's do, and
@@ -271,6 +281,18 @@ impl Workspace {
     /// folds and unfolds it, and ⌥ on the chevron does the same to every folder inside. Enter and Space click the row's name; ← and → fold (`tree_keys`).
     pub(crate) fn sidebar_click(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let (batch_press, icon, alt, tab) = self.sidebar.update(cx, |s, _| s.take_press());
+        if crate::sidebar_tree::is_media(id) {
+            let rows = self.drag_rows(cx);
+            if let Some(row) = rows.iter().find(|r| r.entry.id == id)
+                && let Some(parent) = row.entry.meta.parent.as_deref() {
+                let dir = match crate::shared_store::top_of_row(parent) {
+                    Some(key) => self.store.top_path(key),
+                    None => self.store.folder_dir(Some(parent)),
+                };
+                if let Some(dir) = dir { cx.open_with_system(&dir.join(&row.entry.title)); }
+            }
+            return;
+        }
         if batch_press && self.batch.read(cx).on() {
             // the ⌘ of a press that checked or unchecked the row waits for the next click, as it always has
             self.sidebar.update(cx, |s, _| s.drag.tab_press = tab);

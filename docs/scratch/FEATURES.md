@@ -4,6 +4,7 @@ This page tracks where Scratch differs from Quiet. Shared features follow the Qu
 
 | Area | What Scratch changes | Where to check |
 |---|---|---|
+| [Sidebar files](#sidebar-files) | Browse images, PDFs, video and audio alongside notes. | [File types](../../crates/core/src/shown.rs) and [sidebar rows](../../src/sidebar_tree/rows.rs) |
 | [Arrow shortcuts](#arrow-shortcuts) | Convert typed arrows independently of Smart punctuation. | [Typing tests](../../crates/core/src/editor/core.rs) and [preferences](../../src/prefs.rs) |
 | [Vim clipboard](#vim-clipboard) | Share Vim's unnamed register with the system clipboard. | [Vim commands](../../crates/core/src/editor/vim_tests.rs) and [clipboard tests](../../src/editor/vim/scratch.rs) |
 | [Vim to-dos](#vim-to-dos) | Toggle the current or selected to-dos with ⌘Enter. | [Vim tests](../../crates/core/src/editor/vim_tests.rs) |
@@ -13,6 +14,12 @@ This page tracks where Scratch differs from Quiet. Shared features follow the Qu
 | [Fork contracts](#fork-contracts) | Keep the app, notes, credentials and CLI separate from Quiet. Disable usage and crash reporting. | [Paths and URLs](../../crates/core/tests/scratch.rs) and [bundle and CLI checks](../../scripts/scratch/check.sh) |
 
 Update the relevant entry in the same change as each Scratch feature or fix. For a new difference, add a row and describe the use case, expected behavior, regression check and when Quiet could replace the patch. For a bug fix, include the steps that used to trigger it. Use a [temporary library](README.md#test-isolation) for every check.
+
+## Sidebar files
+
+Scratch shows media files with their extension in the theme’s secondary text color at the right edge of the row. Click or press Enter to open one in the macOS default app. Folders remain visible even if they contain only unsupported files or attachments referenced by notes. Hidden files, ignored paths and managed `.assets` directories stay hidden. Media rows do not participate in document editing or batch actions. Sync rules are unchanged.
+
+In a temporary library, put a PDF at the root, a long PNG filename beside a note and a MOV in a nested folder by itself. Expand the folders, check each extension, open each file, and rename one in Finder to check refresh. Verify the photo gallery still works. Remove this patch when Quiet lists and opens these files safely in the tree.
 
 During an [upstream sync](UPSTREAM.md#review-the-merge), remove an entry only after verifying that Quiet covers the same behavior without the local patch. Keep the regression test and record the upstream commit in the sync PR.
 
