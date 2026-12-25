@@ -910,6 +910,35 @@ GPUI and its crates (the `gpui*` packages at version 0.3.0 in the table, among t
 | zvariant_derive | 5.15.1 | MIT |
 | zvariant_utils | 4.2.0 | MIT |
 
+## Scratch PDF dependencies
+
+The `scratch` feature also includes the following packages for PDF rendering and text extraction.
+
+| Package | Version | License |
+|---|---|---|
+| ab_glyph_rasterizer | 0.1.10 | Apache-2.0 |
+| brotli | 8.0.4 | BSD-3-Clause AND MIT |
+| fearless_simd | 1.4.0 | Apache-2.0 OR MIT |
+| fearless_simd_macros | 0.1.0 | Apache-2.0 OR MIT |
+| glifo | 0.5.0 | Apache-2.0 OR MIT |
+| hayro | 0.10.0 | Apache-2.0 OR MIT |
+| hayro-ccitt | 0.6.0 | Apache-2.0 OR MIT |
+| hayro-cmap | 0.1.2 | Apache-2.0 OR MIT |
+| hayro-font | 0.6.0 | Apache-2.0 OR MIT |
+| hayro-interpret | 0.10.0 | Apache-2.0 OR MIT |
+| hayro-jbig2 | 0.5.0 | Apache-2.0 OR MIT |
+| hayro-jpeg2000 | 0.6.0 | Apache-2.0 OR MIT |
+| hayro-postscript | 0.2.0 | Apache-2.0 OR MIT |
+| hayro-syntax | 0.10.0 | Apache-2.0 OR MIT |
+| pic-scale | 0.7.18 | BSD-3-Clause OR Apache-2.0 |
+| pxfm | 0.2.3 | BSD-3-Clause OR Apache-2.0 |
+| read-fonts | 0.46.0 | MIT OR Apache-2.0 |
+| read-fonts | 0.47.0 | MIT OR Apache-2.0 |
+| skrifa | 0.49.0 | MIT OR Apache-2.0 |
+| skrifa | 0.50.0 | MIT OR Apache-2.0 |
+| vello_common | 0.4.0 | Apache-2.0 OR MIT |
+| vello_cpu | 0.4.0 | Apache-2.0 OR MIT |
+
 ## Ported source
 
 The whiteboard (`crates/core/src/board/` and `src/board/`) ports code from the projects below to Rust. Each file identifies its upstream source.

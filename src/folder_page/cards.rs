@@ -317,8 +317,8 @@ impl FolderPage {
             if crate::shared_store::is_media(&e.id) {
                 let mut face = div().flex_1().min_h_0().flex().items_center().justify_center()
                     .child(icon("file-text", 44., Theme::text_caption()));
-                if fdl_core::shown::is_picture(&e.title) && let Some(path) = env.store.external_path(&e.id) {
-                    face = div().flex_1().min_h_0().child(img(path).size_full().object_fit(ObjectFit::Contain));
+                if fdl_core::shown::is_attachment(&e.title) && let Some(path) = env.store.external_path(&e.id) {
+                    face = div().flex_1().min_h_0().child(crate::pictures::picture(&path, card_h).size_full().object_fit(ObjectFit::Contain));
                 }
                 return div().id(SharedString::from(format!("page-card-{}", e.id))).h(px(card_h)).min_w_0()
                     .rounded(px(crate::design::R + 4.)).shadow(crate::design::shadow::sheet()).overflow_hidden()

@@ -17,6 +17,8 @@ Update the relevant entry in the same change as each Scratch feature or fix. For
 
 ## Sidebar files
 
+PDF cards render page one with Hayro using the background picture queue and cache. Check a multipage PDF beside an image and an unreadable PDF: the filenames must remain usable even if a preview fails. Replace the renderer when upstream has cross-platform PDF cards.
+
 Scratch desktop lists regular files alongside notes in the sidebar, grid and list. Each direct child counts once, including pictures. Click or press Enter to open common documents and media with the system app. Scripts, executables and unknown types are revealed in the file manager to avoid running them. Ignored paths and managed `.assets` directories stay hidden. File rows do not participate in document editing or batch actions. Sync rules are unchanged.
 
 Settings → General → Files and folders defaults to all files except dotfiles. Switch to notes and media or notes only, enable hidden files, or exclude extensions (comma-separated, case insensitive). `.DS_Store`, AppleDouble sidecars and hidden directories always stay out. These settings only affect browsing.
