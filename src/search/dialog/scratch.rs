@@ -5,7 +5,7 @@ use crate::l10n::tr;
 use fdl_core::board::fuzzy::{fuzzy_match, palette_query};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Command { Rename, Convert(bool), CopyPath, Pin(bool), Catalogue(bool), Delete, Settings(usize) }
+pub(crate) enum Command { Rename, Convert(bool), CopyPath, Pin(bool), Catalogue(bool), Delete, CollapseAll, Settings(usize) }
 
 pub(crate) enum Ask {
     Open(String),
@@ -22,22 +22,36 @@ pub(crate) struct Item {
 
 impl Item {
     fn settings(&self) -> bool { matches!(self.command, Command::Settings(_)) }
+
+    fn group(&self) -> [&'static str; 2] {
+        match self.command {
+            Command::Settings(_) => [tr("设置", "Settings"), "settings"],
+            Command::CollapseAll => [tr("顶层文件夹", "Top-level folder"), "folder"],
+            _ => [tr("文档", "Document"), "document"],
+        }
+    }
 }
 
 #[derive(Default)]
 pub(crate) struct Palette {
     pub target: Option<String>,
     pub title: String,
+    pub top: Option<(String, String)>, // key and display title
     pub items: Vec<Item>,
 }
 
 impl Palette {
+    fn run(&self, command: Command) -> Ask {
+        let target = if command == Command::CollapseAll { self.top.as_ref().map(|(key, _)| key.clone()) } else { self.target.clone() };
+        Ask::Run(command, target)
+    }
+
     // Rank words independently: "settings shortcuts" and "shortcuts settings" both work.
     pub(crate) fn matches(&self, query: &str) -> Vec<usize> {
         if query.trim().is_empty() { return (0..self.items.len()).collect() }
         let words: Vec<_> = query.split_whitespace().map(palette_query).collect();
         let mut hits: Vec<_> = self.items.iter().enumerate().filter_map(|(i, item)| {
-            let group = if item.settings() { [tr("设置", "Settings"), "settings"] } else { [tr("文档", "Document"), "document"] };
+            let group = item.group();
             let terms: Vec<_> = [item.label].into_iter().chain(item.keywords.split_whitespace()).chain(group).map(palette_query).collect();
             let score = words.iter().try_fold(0., |sum, w| {
                 terms.iter().filter_map(|term| fuzzy_match(w, term)).reduce(f64::max).map(|best| sum + best)
@@ -50,7 +64,7 @@ impl Palette {
 
     // Group headings are children of the scrolling list too. With a query, keep score order.
     fn heading(&self, hits: &[usize], row: usize, grouped: bool) -> bool {
-        grouped && (row == 0 || self.items[hits[row - 1]].settings() != self.items[hits[row]].settings())
+        grouped && (row == 0 || self.items[hits[row - 1]].group() != self.items[hits[row]].group())
     }
 }
 
@@ -103,7 +117,7 @@ impl SearchDialog {
             }
             TextFieldEvent::Submit => {
                 if let Some(&i) = self.sel.and_then(|s| hits.get(s)) {
-                    cx.emit(SearchAsk::Palette(Ask::Run(p.items[i].command, p.target.clone())));
+                    cx.emit(SearchAsk::Palette(p.run(p.items[i].command)));
                 }
             }
             TextFieldEvent::BackspaceEmpty => cx.emit(SearchAsk::Palette(Ask::Documents)),
@@ -132,7 +146,7 @@ impl SearchDialog {
         for (row, &i) in hits.iter().enumerate() {
             let item = &p.items[i];
             if p.heading(&hits, row, grouped) {
-                list = list.child(if item.settings() { MenuLabel::new(tr("设置", "Settings")) } else { MenuLabel::new(tr("文档", "Document")) });
+                list = list.child(MenuLabel::new(item.group()[0]));
             }
             let command = item.command;
             list = list.child(MenuItem::new(("palette-command", i)).icon(item.icon).label(item.label)
@@ -143,12 +157,13 @@ impl SearchDialog {
                     if d.sel != Some(row) { d.sel = Some(row); cx.notify(); }
                 }))
                 .on_click(cx.listener(move |d, _, _, cx| {
-                    if let Some((_, p)) = &d.palette { cx.emit(SearchAsk::Palette(Ask::Run(command, p.target.clone()))); }
+                    if let Some((_, p)) = &d.palette { cx.emit(SearchAsk::Palette(p.run(command))); }
                 })));
         }
         let selected = self.sel.and_then(|s| hits.get(s)).map(|&i| &p.items[i]);
         let target = match selected {
             Some(c) if c.settings() => tr("设置", "Settings").to_string(),
+            Some(c) if c.command == Command::CollapseAll => p.top.as_ref().map(|(_, title)| title.clone()).unwrap_or_default(),
             Some(_) => p.title.clone(),
             None => String::new(),
         };

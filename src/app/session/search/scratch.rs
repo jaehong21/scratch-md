@@ -17,8 +17,29 @@ pub(super) fn open(w: &mut Workspace, query: &str, window: &mut Window, cx: &mut
 
 pub(super) fn palette(w: &Workspace, cx: &App) -> Palette {
     let mut p = document_commands(w, cx);
+    if let Some(key) = active_top(w) {
+        let row = crate::shared_store::top_row(key);
+        if w.open_inside_top(key, &row, cx)
+            && let Some(top) = w.entries.iter().find(|e| e.id == row) {
+            p.top = Some((key.to_owned(), display_title(&top.title)));
+            p.items.push(collapse_item());
+        }
+    }
     p.items.extend(setting_items());
     p
+}
+
+fn active_top(w: &Workspace) -> Option<&str> {
+    let id = match w.view {
+        View::Doc => w.current.as_ref()?,
+        View::Folder => w.folder_current.as_ref()?,
+        _ => return None,
+    };
+    w.entries.iter().find(|e| e.id == *id).map(|e| e.top.as_str())
+}
+
+fn collapse_item() -> Item {
+    Item { command: Command::CollapseAll, icon: "chevrons-down-up", label: tr("全部折叠", "Collapse all"), keywords: "collapse all folders sidebar" }
 }
 
 fn document_commands(w: &Workspace, cx: &App) -> Palette {
@@ -47,6 +68,13 @@ pub(super) fn answer(w: &mut Workspace, ask: &Ask, window: &mut Window, cx: &mut
     };
     w.close_search(window, cx);
     if w.confirm.is_some() { return }
+    if cmd == Command::CollapseAll {
+        if let Some(key) = target && active_top(w) == Some(key.as_str()) {
+            let row = crate::shared_store::top_row(key);
+            w.tops_act(crate::folder_tops::Act::CollapseAll { key: key.clone(), row }, window, cx);
+        }
+        return;
+    }
     if let Command::Settings(i) = cmd {
         match NAV.get(i) {
             Some(Some(page)) => w.open_settings(*page, cx),
@@ -71,7 +99,7 @@ pub(super) fn answer(w: &mut Workspace, ask: &Ask, window: &mut Window, cx: &mut
             ed.update(cx, |ed, cx| ed.set_cat_pinned(show, cx));
         },
         Command::Delete => w.request_delete(id, true, window, cx),
-        Command::Settings(_) => unreachable!(),
+        Command::Settings(_) | Command::CollapseAll => unreachable!(),
     }
 }
 
@@ -134,6 +162,15 @@ fn setting_items() -> impl Iterator<Item = Item> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn palette_finds_collapse_without_a_document() {
+        let mut p = Palette { items: vec![collapse_item()], ..Default::default() };
+        p.items.extend(setting_items());
+        for query in ["collapse all", "sidebar", "folder collapse"] {
+            assert_eq!(p.items[p.matches(query)[0]].command, Command::CollapseAll);
+        }
+    }
 
     #[test]
     fn palette_offers_current_pin_and_catalogue_actions() {
