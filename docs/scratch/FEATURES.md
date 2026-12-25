@@ -66,6 +66,8 @@ Run `scripts/scratch/check.sh`. In a disposable note, press ⌘Enter on a to-do,
 
 ## Command palette
 
+With nested folders open, run `collapse all` from a document or folder page. Check that the footer names its top-level folder, only that folder’s descendants collapse, and the command disappears until a subfolder opens again. Quiet can replace this action when its palette offers the same scoped sidebar command.
+
 Open **View → Command palette** (⇧⌘P, configurable in Settings → Shortcuts) or start a document search with `>`. Type a command or settings page, use ↑/↓ to select, Enter to run and Esc to close. The palette offers rename, format conversion, path copying and deletion for the current document when available. `trash` opens Trash. Backspace in an empty palette or the Search documents shortcut returns to document search. The board keeps its own palette.
 
 Search for `pin` and run **Pin**. Check that the current note appears in the sidebar’s Pinned section. Search for `pin` again and run **Unpin** to remove it. The tab should stay in place.

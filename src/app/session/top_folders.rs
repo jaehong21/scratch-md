@@ -311,6 +311,11 @@ impl Workspace {
         cx.notify();
     }
 
+    pub(super) fn open_inside_top(&self, key: &str, row: &str, cx: &App) -> bool {
+        let expanded = &self.sidebar.read(cx).expanded;
+        self.entries.iter().any(|e| e.top == key && e.id != row && expanded.contains(&e.id))
+    }
+
     /// The "…" menu of a top-level folder's row (two or more top-level folders).
     pub(crate) fn top_row_menu(&self, key: &str, m: RowMenu, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let open = self.store.top_folders().into_iter().find(|r| r.0 == key);
@@ -338,7 +343,7 @@ impl Workspace {
         let shown = crate::folder_tops::Menu {
             key: key.to_string(), id: m.id.clone(), name, path, missing, create: m.from.is_none(), page,
             // 全部折叠 (#760): anything open inside it
-            open_inside: self.entries.iter().any(|e| e.top == key && e.id != m.id && self.sidebar.read(cx).expanded.contains(&e.id)),
+            open_inside: self.open_inside_top(key, &m.id, cx),
             history: crate::app::versions::folder_history_offered(key, cx),
             can_rename: self.store.can_rename_folder_top(key), keeps_name: self.store.folder_top_keeps_name(key),
             sort_row: (!page && !missing).then(|| self.folder_sort_row("rr-sort", crate::l10n::text("排序"), m.sub, sub.clone(), cx)),
@@ -375,7 +380,7 @@ impl Workspace {
     }
 
     /// What a top-level folder's row asked.
-    fn tops_act(&mut self, a: crate::folder_tops::Act, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn tops_act(&mut self, a: crate::folder_tops::Act, window: &mut Window, cx: &mut Context<Self>) {
         use crate::folder_tops::Act;
         let close = |w: &mut Self| w.row_menu = None;
         match a {
