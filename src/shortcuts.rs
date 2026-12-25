@@ -157,6 +157,16 @@ mod tests {
         assert!(custom.is_empty());
     }
     #[test]
+    fn reset_accepts_focus_defaults_without_relaxing_recording() {
+        use crate::regions::{FocusNextPart, FocusPrevPart};
+        for (key, binding) in [("f6", gpui::KeyBinding::new("f6", FocusNextPart, None)), ("shift-f6", gpui::KeyBinding::new("shift-f6", FocusPrevPart, None))] {
+            let id = binding.action().name().to_string();
+            let s = super::Shortcuts { base: vec![binding], custom: BTreeMap::from([(id.clone(), String::new())]) };
+            assert_eq!(super::validated_key(&s, &id, None).unwrap(), key);
+            assert!(super::validated_key(&s, &id, Some(key.into())).is_err());
+        }
+    }
+    #[test]
     fn a_cleared_key_is_off_until_reset() {
         let mut custom = BTreeMap::new();
         assert_eq!(stored(&custom, "global", "alt-space"), "alt-space");
@@ -649,15 +659,15 @@ pub(crate) fn conflicts(s: &Shortcuts, id: &str, key: &str) -> Vec<String> {
     }
     found
 }
-pub(crate) fn change(id: &str, key: Option<String>, cx: &mut App) -> anyhow::Result<()> {
-    let s = cx.global::<Shortcuts>();
-    let mut custom = s.custom.clone();
+fn validated_key(s: &Shortcuts, id: &str, key: Option<String>) -> anyhow::Result<String> {
+    // Built-in bindings such as F6 need no modifier when restored.
+    let reset = key.is_none();
     let key = key.unwrap_or_else(|| default_key(s, id));
     let parsed = sequence(&key)?;
     if !parsed.is_empty() {
         anyhow::ensure!(parsed.len() <= if is_global(id) { 1 } else { 4 }, tr("应用快捷键最多四组，全局快捷键只支持一组", "Use up to four strokes, or one for a global shortcut"));
         let m = parsed[0].modifiers;
-        anyhow::ensure!(m.platform || m.control || m.alt, first_group_hint());
+        anyhow::ensure!(reset || m.platform || m.control || m.alt, first_group_hint());
         let global = s.custom.get("global").map(String::as_str).unwrap_or(GLOBAL_DEFAULT);
         if id != "global" {
             anyhow::ensure!(!overlaps(&parsed, &sequence(global)?), tr("与全局快速新建快捷键冲突，请先修改全局快捷键", "Change the global quick note shortcut first"));
@@ -671,6 +681,12 @@ pub(crate) fn change(id: &str, key: Option<String>, cx: &mut App) -> anyhow::Res
             anyhow::ensure!(!overlaps(&parsed, &sequence(toggle)?), tr("与全局显示 / 隐藏 Quiet 的快捷键冲突，请先修改那一项", "Change the shortcut for showing and hiding Quiet first"));
         }
     }
+    Ok(key)
+}
+pub(crate) fn change(id: &str, key: Option<String>, cx: &mut App) -> anyhow::Result<()> {
+    let s = cx.global::<Shortcuts>();
+    let key = validated_key(s, id, key)?;
+    let mut custom = s.custom.clone();
     for other in conflicts(s, id, &key) { custom.insert(other, String::new()); }
     // Empty means explicitly unbound, rather than falling back to the default.
     store(&mut custom, id, &key, &default_key(s, id));

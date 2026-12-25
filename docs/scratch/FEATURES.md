@@ -11,6 +11,7 @@ For `scratch.jaehong21.com`, use Workers Builds on `scratch-md-site` with root `
 | [Sidebar files](#sidebar-files) | Browse images, PDFs, video and audio alongside notes. | [File types](../../crates/core/src/shown.rs) and [sidebar rows](../../src/sidebar_tree/rows.rs) |
 | [PDF reader](#pdf-reader) | Read PDF files in a tab. | [Reader](../../src/folder_page/pdf.rs) |
 | [Arrow shortcuts](#arrow-shortcuts) | Convert typed arrows independently of Smart punctuation. | [Typing tests](../../crates/core/src/editor/core.rs) and [preferences](../../src/prefs.rs) |
+| [Shortcut reset](#shortcut-reset) | Restore F6 and Shift+F6 individually. | [Shortcut tests](../../src/shortcuts.rs) |
 | [Vim clipboard](#vim-clipboard) | Share Vim's unnamed register with the system clipboard. | [Vim commands](../../crates/core/src/editor/vim_tests.rs) and [clipboard tests](../../src/editor/vim/scratch.rs) |
 | [Vim to-dos](#vim-to-dos) | Toggle the current or selected to-dos with ⌘Enter. | [Vim tests](../../crates/core/src/editor/vim_tests.rs) |
 | [Command palette](#command-palette) | Run document actions and jump to individual settings pages from the keyboard. | [Commands](../../src/app/session/search/scratch.rs) and [search dialog](../../src/search/dialog/scratch.rs) |
@@ -45,6 +46,10 @@ During an [upstream sync](UPSTREAM.md#review-the-merge), remove an entry only af
 Settings → Editing → **Auto-convert arrows** is off by default and works independently of Smart punctuation. In the note body, typing `->`, `<-` or `<->` inserts →, ← or ↔. A freshly converted ← becomes ↔ when you type `>` next. Titles, code and pasted text stay as written.
 
 The `auto_arrows` tests cover saved preferences, typing, code, formatting and undo. An upstream option can replace this one if it supports all three sequences independently of Smart punctuation and preserves the saved choice.
+
+## Shortcut reset
+
+In Settings → Shortcuts, clear Focus next part and Focus previous part, then click Reset on each row. F6 and Shift+F6 should return without a modifier warning. Recording a new shortcut still requires Command, Control or Option. Drop this patch when upstream restores built-in shortcuts while preserving conflict checks and the recording rules.
 
 ## Vim clipboard
 
