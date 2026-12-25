@@ -2,6 +2,10 @@
 
 This page tracks where Scratch differs from Quiet. Shared features follow the Quiet revision merged into Scratch.
 
+The [Scratch landing page](../../site/scratch/build.py) reuses Quiet’s styles, sample notebook and attributed posts. After upstream site changes, check the two-line heading, macOS build link, Quiet demo and post cards on desktop and mobile. Replace the generator if upstream provides a configurable fork template.
+
+For `scratch.jaehong21.com`, use Workers Builds on `scratch-md-site` with root `site/scratch`, production branch `main`, previews off and watch paths `site/scratch/*`, `site/public/*`, `LICENSE`. Set the build command to `python3 build.py` and deploy command to `npx --yes cf@1.4.0 deploy public`. These settings live in Cloudflare. To test locally, run both commands from the same directory, adding `--dry-run` to the deploy command.
+
 | Area | What Scratch changes | Where to check |
 |---|---|---|
 | [Sidebar files](#sidebar-files) | Browse images, PDFs, video and audio alongside notes. | [File types](../../crates/core/src/shown.rs) and [sidebar rows](../../src/sidebar_tree/rows.rs) |
