@@ -6,7 +6,7 @@ use crate::editor::view::Editor;
 use crate::theme::{self, Theme};
 use crate::ui::{TipExt, TitleBarExt, icon, ui_text};
 use gpui::{prelude::FluentBuilder, *};
-use crate::tabs::{Anchors, Axis, CARD_BAND, CLOSED_MAX, Closed, DIVIDER_GRAB, DividerDrag, DocAt, DocDrop, DraggedTab, EDGE, EDGE_STEP, FLARE, FOOT, Glyph, Landing, Layout, Node, OVERLAP, PANE_MIN_H, PANE_MIN_W, Pane, Places, SETTINGS, STRIP_H, STRIP_TOP, SavedNode, SavedTab, TAB_MAX_W, TAB_MIN_W, TITLE_W, TRASH, Tab, TabState, Zone, drop_bar, drop_shade, landing, non_settings, saved_target_of, scroll_by, strip_bar, tab_face, target_of, zone_at};
+use crate::tabs::{Anchors, Axis, CARD_BAND, CLOSED_MAX, Closed, DIVIDER_GRAB, DividerDrag, DocAt, DocDrop, DraggedTab, EDGE, EDGE_STEP, FLARE, FOOT, LIT_INSET, Glyph, Landing, Layout, Node, OVERLAP, PANE_MIN_H, PANE_MIN_W, Pane, Places, SETTINGS, STRIP_H, STRIP_TOP, SavedNode, SavedTab, TAB_MAX_W, TAB_MIN_W, TITLE_W, TRASH, Tab, TabState, Zone, drop_bar, drop_shade, landing, non_settings, saved_target_of, scroll_by, strip_bar, tab_face, target_of, zone_at};
 
 impl Workspace {
     fn swap_tab(&mut self, t: &mut TabState, cx: &mut App) {
@@ -570,7 +570,7 @@ impl Workspace {
             // the foot by an inward arc either side; one path, so its feet cover nothing of a neighbour's
             let face = active.then(|| canvas(|_, _, _| {}, move |b, _, window, _| if let Some(p) = tab_face(b) { window.paint_path(p, page) }).absolute().inset_0());
             // under the pointer, a tab behind lights a rounded field inside its face, in the strip's middle
-            let lit = (!active).then(|| div().absolute().top_0().bottom(px(FOOT)).left(px(FLARE)).right(px(FLARE)).rounded(px(8.))
+            let lit = (!active).then(|| div().absolute().top(px(LIT_INSET)).bottom(px(FOOT + LIT_INSET)).left(px(FLARE)).right(px(FLARE)).rounded(px(8.))
                 .group_hover("tab", |s| s.bg(Theme::fill_hover())));
             let rec = self.tabs.places.clone();
             div()
@@ -926,7 +926,7 @@ impl Workspace {
             }
         }
         let f = self.tabs.focus;
-        self.tabs.corner.set(!self.sidebar_open && !strip && (!split || tl == f));
+        self.tabs.corner.set(self.lights_over_note() && !strip && (!split || tl == f));
         self.tabs.pane_w.set(widths.get(&f).copied().unwrap_or(total));
         behind
     }
@@ -937,7 +937,7 @@ impl Workspace {
         let mut st = self.tabs.panes[pi].tabs[ai].state.take()?;
         self.swap_tab(&mut st, cx);
         self.swap_anchors(pi);
-        self.tabs.corner.set(!self.sidebar_open && !strip && tl == p);
+        self.tabs.corner.set(self.lights_over_note() && !strip && tl == p);
         self.tabs.pane_w.set(w);
         self.settle_default(cx);
         let main = self.render_main(window, cx);
@@ -1041,7 +1041,7 @@ impl Workspace {
                 let t = w.tabs.panes[pi].clone_front();
                 if !w.activate_tab(t, window, cx) { cx.stop_propagation(); window.prevent_default(); }
             })))
-            .when(strip, |d| d.child(self.render_strip(p, !self.sidebar_open && tl == p, cx)))
+            .when(strip, |d| d.child(self.render_strip(p, self.lights_over_note() && tl == p, cx)))
             .child(body)
             .into_any_element()
     }
