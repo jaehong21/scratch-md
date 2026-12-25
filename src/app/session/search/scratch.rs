@@ -31,6 +31,10 @@ fn document_commands(w: &Workspace, cx: &App) -> Palette {
         p.target = Some(id.clone());
         p.title = display_title(&e.title);
         p.items = document_items(writable, convertible.then_some(e.meta.markdown));
+        p.items.push(pin_item(e.meta.pinned));
+        if let Some(pinned) = w.editor.as_ref().and_then(|ed| ed.read(cx).catalogue_pinned()) {
+            p.items.push(catalogue_item(pinned));
+        }
     }
     p
 }
@@ -62,8 +66,28 @@ pub(super) fn answer(w: &mut Workspace, ask: &Ask, window: &mut Window, cx: &mut
         }
         Command::Convert(markdown) => w.ask_convert(id, markdown, window, cx),
         Command::CopyPath => crate::copy_path::copy(id, false, window, cx),
+        Command::Pin(_) => w.toggle_pin(id, cx),
+        Command::Catalogue(show) => if let Some(ed) = &w.editor {
+            ed.update(cx, |ed, cx| ed.set_cat_pinned(show, cx));
+        },
         Command::Delete => w.request_delete(id, true, window, cx),
         Command::Settings(_) => unreachable!(),
+    }
+}
+
+fn pin_item(pinned: bool) -> Item {
+    if pinned {
+        Item { command: Command::Pin(false), icon: "pin-off", label: tr("从“置顶”移除", "Unpin"), keywords: "unpin pin" }
+    } else {
+        Item { command: Command::Pin(true), icon: "pin", label: tr("添加到“置顶”", "Pin"), keywords: "pin" }
+    }
+}
+
+fn catalogue_item(pinned: bool) -> Item {
+    if pinned {
+        Item { command: Command::Catalogue(false), icon: "catalogue-collapse", label: tr("收起目录", "Hide table of contents"), keywords: "hide toc outline table of contents" }
+    } else {
+        Item { command: Command::Catalogue(true), icon: "catalogue-list", label: tr("展开目录", "Show table of contents"), keywords: "show toc outline table of contents" }
     }
 }
 
@@ -110,6 +134,21 @@ fn setting_items() -> impl Iterator<Item = Item> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn palette_offers_current_pin_and_catalogue_actions() {
+        for pinned in [false, true] {
+            let mut p = Palette { items: document_items(false, None), ..Default::default() };
+            p.items.push(pin_item(pinned));
+            p.items.push(catalogue_item(pinned));
+            p.items.extend(setting_items());
+            assert_eq!(p.items[p.matches("pin")[0]].command, Command::Pin(!pinned));
+            assert_eq!(p.matches("unpin").is_empty(), !pinned);
+            for query in ["toc", "outline", "table of contents", if pinned { "hide toc" } else { "show toc" }] {
+                assert_eq!(p.items[p.matches(query)[0]].command, Command::Catalogue(!pinned));
+            }
+        }
+    }
 
     #[test]
     fn palette_finds_only_available_commands() {

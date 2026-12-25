@@ -603,7 +603,12 @@ impl Editor {
         cx.notify();
     }
 
-    pub(super) fn set_cat_pinned(&mut self, pinned: bool, cx: &mut Context<Self>) {
+    #[cfg(feature = "scratch")]
+    pub(crate) fn catalogue_pinned(&self) -> Option<bool> {
+        (self.layout.cat != CatMode::None).then_some(self.cat_pinned)
+    }
+
+    pub(crate) fn set_cat_pinned(&mut self, pinned: bool, cx: &mut Context<Self>) {
 
         self.cat_pinned = pinned;
         // The pointer is on the button: the block it last hovered loses its handle, which would
