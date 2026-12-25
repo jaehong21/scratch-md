@@ -84,6 +84,10 @@ fn shown_in(entries: &[(String, Vec<Entry>)], id: &str, key: &str) -> bool { ent
 pub fn no_folder() -> anyhow::Error { anyhow::anyhow!("{}", crate::l10n::tr("还没有打开任何文件夹", "No folder is open yet")) }
 
 impl gpui::Global for SharedStore {}
+pub(crate) fn is_media(id: &str) -> bool {
+    cfg!(all(feature = "scratch", not(target_family = "wasm"))) && id.starts_with("media:")
+}
+
 impl SharedStore {
     pub fn open() -> Self { Self::with_top_folders(TopFolders::load()) }
     pub fn with_top_folders(tops: TopFolders) -> Self {
@@ -215,13 +219,31 @@ impl SharedStore {
     pub fn quick_note_folder(&self) -> Option<String> { self.0.borrow().tops.quick_note_folder(&crate::prefs::prefs().quick_note_folder).map(|r| r.key.clone()) }
     pub fn top_path(&self, key: &str) -> Option<PathBuf> { self.0.borrow().tops.folder(key).map(|r| r.path.clone()) }
 
-    #[cfg(all(feature = "scratch", target_os = "macos"))]
-    pub(crate) fn with_sidebar_media(&self, folder: &Entry, visit: impl FnOnce(&[String])) {
+    pub(crate) fn file_rows(&self, folder: &Entry, rows: Option<&mut Vec<Entry>>) -> usize {
+        #[cfg(not(all(feature = "scratch", not(target_family = "wasm"))))]
+        { let _ = (folder, rows); 0 }
+        #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+        {
         let sh = self.0.borrow();
-        if let Some(store) = sh.tops.folder(&folder.top).and_then(|f| f.store.as_ref()) {
-            let dir = if top_of_row(&folder.id).is_some() { "" } else { &folder.meta.rel };
-            visit(store.sidebar_media(dir));
+        let Some(store) = sh.tops.folder(&folder.top).and_then(|f| f.store.as_ref()) else { return 0 };
+        let dir = if top_of_row(&folder.id).is_some() { "" } else { &folder.meta.rel };
+        let names = store.sidebar_media(dir);
+        if let Some(rows) = rows {
+            rows.extend(names.iter().map(|name| {
+                let meta = crate::store::Meta { parent: Some(folder.id.clone()), ..Default::default() };
+                Entry { id: format!("media:{}/{name}", folder.id), title: name.clone(), top: folder.top.clone(), meta,
+                    icon: None, body: Default::default(), props: None, reminders: vec![], links: vec![], note: None, tags: vec![], aliases: vec![] }
+            }));
         }
+        names.len()
+        }
+    }
+
+    pub(crate) fn external_path(&self, id: &str) -> Option<PathBuf> {
+        let (parent, name) = id.strip_prefix("media:")?.rsplit_once('/')?;
+        if !matches!(Path::new(name).components().next(), Some(std::path::Component::Normal(s)) if s == name) { return None }
+        let dir = match top_of_row(parent) { Some(key) => self.top_path(key), None => self.folder_dir(Some(parent)) }?;
+        Some(dir.join(name))
     }
     /// The top-level folder `id` is in (a top-level folder's row: that top-level folder).
     pub fn top_of(&self, id: &str) -> Option<String> {
@@ -850,7 +872,7 @@ mod tests {
         (o, SharedStore::with_top_folders(tops))
     }
 
-    #[cfg(all(feature = "scratch", target_os = "macos"))]
+    #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
     #[test]
     fn scratch_sidebar_media_follow_expansion_in_each_top_folder() {
         use crate::page_order::{Order, PageSort, SortDir};

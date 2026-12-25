@@ -28,6 +28,7 @@ impl Workspace {
     fn card_act(&mut self, a: CardAct, window: &mut Window, cx: &mut Context<Self>) {
         let batch = self.batch.read(cx).on();
         match a {
+            CardAct::Click { id, .. } if crate::sidebar_tree::is_media(&id) => self.card_click(&id, window, cx),
             CardAct::Previews => self.pump_thumbs(cx),
             CardAct::Arm(id, at) => self.arm_card_drag(&id, at, cx),
             CardAct::Lifted => { self.row_menu = None; cx.notify(); }

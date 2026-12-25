@@ -311,7 +311,7 @@ pub struct Entry {
 }
 
 pub struct Store {
-    #[cfg(all(feature = "scratch", target_os = "macos"))]
+    #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
     sidebar_media: std::sync::Arc<std::collections::BTreeMap<String, Vec<String>>>,
     file_changes: Vec<std::sync::Weak<std::sync::Mutex<Vec<FileDelta>>>>,
     loaded: std::cell::RefCell<HashMap<String, String>>,
@@ -1657,7 +1657,7 @@ impl Store {
         let v5 = !flat && Self::format_at(&root) >= 5;
         let v6 = v5 && Self::format_at(&root) >= 6;
         let mut store = Store { file_changes: vec![], top_dir: root, index: HashMap::new(), foreign: DiskIndex::new(), trash, flat, warnings, migrated: None, loaded: Default::default(), written: Default::default(), copied: Default::default(), reads_as: Default::default(), comment_seen: Default::default(), parsed: Default::default(), checked: HashMap::new(), inodes: Default::default(), inodes_due: Default::default(), writes: Default::default(), batch: Default::default(), view: Default::default(),
-            #[cfg(all(feature = "scratch", target_os = "macos"))]
+            #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
             sidebar_media: Default::default(),
             v5, me, clock: Default::default(), seen: Default::default(), merged: Default::default(), key: key.to_string(), place_by_hand: true, v6, seen_trash: Default::default(), purging: Default::default(), synced: Default::default(), tables_kept: Default::default(), name_later: Default::default(), saving: Default::default(), outside: Default::default(), marks: Default::default() , here: Default::default() , clean_due: None, v4_stars: Default::default() };
         if flat {
@@ -3257,7 +3257,7 @@ impl Store {
     /// picked up; entries whose files are gone are dropped.
     pub fn list(&mut self) -> Vec<Entry> { self.list_with(None, true) }
 
-    #[cfg(all(feature = "scratch", target_os = "macos"))]
+    #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
     pub fn sidebar_media(&self, dir: &str) -> &[String] {
         self.sidebar_media.get(dir).map_or(&[], Vec::as_slice)
     }
@@ -3327,7 +3327,7 @@ impl Store {
         keys.extend(found.docs.iter().cloned());
         keys.extend(found.pending.iter().cloned());
         // Only the enclosing folders enter the index. Media stay out of document operations.
-        #[cfg(all(feature = "scratch", target_os = "macos"))]
+        #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
         { self.sidebar_media = std::mem::take(&mut found.media).into(); }
         // A folder with nothing listed in it shows only when the user made it here (or
         // pinned or renamed it, or emptied it here: `Meta::kept`): a found one has the id its path gives.
@@ -3507,7 +3507,7 @@ impl Store {
     /// the next write reads the device files again is decided from the disk.
     pub fn adopt(&mut self, mut from: Store) {
         use std::mem::{replace, take};
-        #[cfg(all(feature = "scratch", target_os = "macos"))]
+        #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
         { self.sidebar_media = take(&mut from.sidebar_media); }
         // What is replaced is freed off this thread (`drop_later`); the writer, emptied, here
         // (its `Drop` writes what it kept of the views).
@@ -7713,7 +7713,7 @@ mod tests {
         let mut rels: Vec<String> = list.iter().map(|e| if e.meta.folder.is_some() { format!("{}/", e.meta.rel) } else { e.meta.rel.clone() }).collect();
         rels.sort();
         let mut expected = vec!["app/", "app/README.md", "app/docs/", "app/docs/guide.md", "app/notes.xml", "empty/", "empty/inner/", "journal/", "journal/build/", "journal/build/day.md", "journal/target/", "journal/target/goal.md", "我的空文件夹/"];
-        if cfg!(all(feature = "scratch", target_os = "macos")) {
+        if cfg!(all(feature = "scratch", not(target_family = "wasm"))) {
             expected.extend(["app/res/", "app/res/layout/", "app/src/", "app/src/deep/"]);
             expected.sort();
         }
@@ -7766,7 +7766,7 @@ mod tests {
         crate::vfs::remove_file(lib.0.join("拷进来/子/photo.png")).unwrap();
         crate::vfs::write(lib.0.join("拷进来/子/notes.txt"), "x").unwrap();
         changed(true);
-        assert_eq!(rels(&mut s).contains(&"拷进来/子/".into()), cfg!(all(feature = "scratch", target_os = "macos")));
+        assert_eq!(rels(&mut s).contains(&"拷进来/子/".into()), cfg!(all(feature = "scratch", not(target_family = "wasm"))));
         crate::vfs::write(lib.0.join("拷进来/a2.md"), "# A saved\n").unwrap();
         changed(false);
     }
@@ -9372,7 +9372,7 @@ mod tests {
         crate::vfs::rename(&trash, lib.0.join(".quiet/trash-away")).unwrap();
         crate::vfs::write(&trash, b"").unwrap();
         let mut s = Store {
-            #[cfg(all(feature = "scratch", target_os = "macos"))]
+            #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
             sidebar_media: Default::default(),
             file_changes: vec![], top_dir: lib.0.to_path_buf(), index: HashMap::new(), foreign: DiskIndex::new(), flat: false, migrated: None, trash: serde_json::from_slice(&index).unwrap(), warnings: vec![], loaded: Default::default(), written: Default::default(), copied: Default::default(), comment_seen: Default::default(), reads_as: Default::default(), parsed: Default::default(), checked: HashMap::new(), inodes: Default::default(), inodes_due: Default::default(), writes: Default::default(), batch: Default::default(), view: Default::default(), v5: false, me: device(), clock: Default::default(), seen: Default::default(), merged: Default::default(), key: library_key(&lib.0), place_by_hand: true, v6: false, seen_trash: Default::default(), purging: Default::default(), synced: Default::default(), tables_kept: Default::default(), name_later: Default::default(), saving: Default::default(), outside: Default::default(), marks: Default::default() , here: Default::default() , clean_due: None, v4_stars: Default::default() };
         assert_eq!(s.list_trash().len(), 1);
@@ -10104,10 +10104,10 @@ mod tests {
         s.list();
         let folders: HashSet<String> = s.list().iter().filter(|e| e.meta.folder.is_some()).map(|e| e.meta.rel.clone()).collect();
         for shown in ["Shoots", "Shoots/2026", "Notes", "Mixed"] { assert!(folders.contains(shown), "{shown} shows: {folders:?}"); }
-        for dir in ["Notes/img", "attachments", "Code", "Code/src"] { assert_eq!(folders.contains(dir), cfg!(all(feature = "scratch", target_os = "macos")), "{dir}: {folders:?}"); }
+        for dir in ["Notes/img", "attachments", "Code", "Code/src"] { assert_eq!(folders.contains(dir), cfg!(all(feature = "scratch", not(target_family = "wasm"))), "{dir}: {folders:?}"); }
     }
 
-    #[cfg(all(feature = "scratch", target_os = "macos"))]
+    #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
     #[test]
     fn scratch_sidebar_media_are_not_documents() {
         let lib = Lib::new("sidebar-media");
@@ -10122,13 +10122,14 @@ mod tests {
         assert!(rows.iter().all(|e| e.meta.folder.is_some()));
         assert!(rows.iter().any(|e| e.meta.rel == "a/b"));
         assert_eq!(store.sidebar_media(""), ["root.PDF"]);
-        assert_eq!(store.sidebar_media("a/b"), ["movie.MOV"]);
+        let files = |store: &Store| { let mut names = store.sidebar_media("a/b").to_vec(); names.sort(); names };
+        assert_eq!(files(&store), ["movie.MOV", "source.rs"]);
         assert!(store.sidebar_media("a/b/note.assets").is_empty());
         let mut writer = store.tree_writer();
         crate::vfs::rename(lib.0.join("a/b/movie.MOV"), lib.0.join("a/b/photo.HEIC")).unwrap();
         writer.list();
         store.adopt(writer);
-        assert_eq!(store.sidebar_media("a/b"), ["photo.HEIC"]);
+        assert_eq!(files(&store), ["photo.HEIC", "source.rs"]);
     }
 
     /// `![[…]]` embeds of a page follow it as `[[…]]` links do; a vault set not to

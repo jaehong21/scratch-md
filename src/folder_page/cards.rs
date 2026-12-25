@@ -186,6 +186,13 @@ impl FolderPage {
             p.folders.clear_row_bounds();
             range.map(|i| {
                 let e = &entries[i];
+                if crate::shared_store::is_media(&e.id) {
+                    let row = div().id(SharedString::from(format!("page-row-{}", e.id))).h(px(56.)).px(px(24.))
+                        .flex().items_center().gap(px(10.)).hover(row_hover).on_click(env.click(&e.id, false))
+                        .child(icon("file-text", 18., Theme::icon()))
+                        .child(div().min_w_0().truncate().child(e.title.clone()));
+                    return div().px(px(24.)).child(p.folders.motion(&e.id, row.into_any_element(), env.lit(&e.id))).into_any_element()
+                }
                 let menu_on = env.menu_on(&e.id);
                 let check = env.check(e, cx);
                 let key = SharedString::from(format!("page-row-{}", e.id));
@@ -307,6 +314,18 @@ impl FolderPage {
     /// A document's card, `card_h` tall. `drag`: pressed, it starts a drag (not in a 瀑布流,
     /// whose order is the sort's).
     pub(crate) fn doc_card(&self, e: &Entry, card_h: f32, drag: bool, env: &CardEnv, cx: &App) -> AnyElement {
+            if crate::shared_store::is_media(&e.id) {
+                let mut face = div().flex_1().min_h_0().flex().items_center().justify_center()
+                    .child(icon("file-text", 44., Theme::text_caption()));
+                if fdl_core::shown::is_picture(&e.title) && let Some(path) = env.store.external_path(&e.id) {
+                    face = div().flex_1().min_h_0().child(img(path).size_full().object_fit(ObjectFit::Contain));
+                }
+                return div().id(SharedString::from(format!("page-card-{}", e.id))).h(px(card_h)).min_w_0()
+                    .rounded(px(crate::design::R + 4.)).shadow(crate::design::shadow::sheet()).overflow_hidden()
+                    .bg(Theme::bg_body()).border(px(0.5)).border_color(Theme::fill_hover()).hover(|d| d.border_color(Theme::text_caption()))
+                    .flex().flex_col().on_click(env.click(&e.id, false)).child(face)
+                    .child(div().px(px(14.)).py(px(12.)).truncate().text_size(px(14.)).child(e.title.clone())).into_any_element()
+            }
             const RING: f32 = 3.;
             let thumb = self.thumb(e, &env.store, &env.entries);
             let radius = 32.;
@@ -407,7 +426,7 @@ impl FolderPage {
         // A folder of pictures and no pages: its papers are its first pictures, the front one shown
         // and the two behind it blank, like prints in a stack (`masonry::folder_cover`).
         let (photos, pictured) = self.folder_cover(&id, if kids.is_empty() { PAPERS } else { 0 }, &env.store, cx);
-        let count = count + pictured;
+        let count = count + if cfg!(all(feature = "scratch", not(target_family = "wasm"))) { env.store.file_rows(e, None) } else { pictured };
 
         // ---- Springs.
         let mut fx = self.folders.fx.remove(&id).unwrap_or_else(FolderFx::new);

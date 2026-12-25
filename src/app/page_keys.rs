@@ -30,6 +30,7 @@ impl Workspace {
         let at = self.page_at();
         if let Some(i) = at {
             let id = ids[i].clone();
+            if crate::sidebar_tree::is_media(&id) && (menu || k.key == "f2") { return true }
             match k.key.as_str() {
                 "enter" | "space" => { self.card_click(&id, window, cx); if self.view == crate::shell::View::Folder && self.batch.read(cx).on() { window.focus(&self.page_nav.handle, cx); } cx.notify(); return true }
                 "f2" => { self.start_rename(&id, window, cx); return true }

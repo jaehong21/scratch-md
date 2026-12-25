@@ -282,15 +282,7 @@ impl Workspace {
     pub(crate) fn sidebar_click(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let (batch_press, icon, alt, tab) = self.sidebar.update(cx, |s, _| s.take_press());
         if crate::sidebar_tree::is_media(id) {
-            let rows = self.drag_rows(cx);
-            if let Some(row) = rows.iter().find(|r| r.entry.id == id)
-                && let Some(parent) = row.entry.meta.parent.as_deref() {
-                let dir = match crate::shared_store::top_of_row(parent) {
-                    Some(key) => self.store.top_path(key),
-                    None => self.store.folder_dir(Some(parent)),
-                };
-                if let Some(dir) = dir { cx.open_with_system(&dir.join(&row.entry.title)); }
-            }
+            self.card_click(id, window, cx);
             return;
         }
         if batch_press && self.batch.read(cx).on() {

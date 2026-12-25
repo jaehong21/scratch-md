@@ -198,7 +198,8 @@ impl SidebarDrag {
 
 /// A row's face without its controls: the drag ghost and rows on their way out. Folders keep one glyph, open or not.
 pub(crate) fn row_face(e: &Entry) -> Div {
-    if crate::sidebar_tree::is_media(&e.id) && let Some((name, ext)) = e.title.rsplit_once('.') {
+    if crate::shared_store::is_media(&e.id) {
+        let (name, ext) = e.title.rsplit_once('.').filter(|(n, x)| !n.is_empty() && !x.is_empty() && x.len() <= 10).unwrap_or((&e.title, ""));
         return div().h(px(crate::sidebar::ROW_H)).w_full().pl(px(6.)).pr(px(8.)).flex().items_center()
             .text_color(Theme::sidebar_text()).text_size(px(crate::theme::ui_font()))
             .child(div().size(px(20.)).flex_none().flex().items_center().justify_center()
