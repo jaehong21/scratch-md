@@ -78,7 +78,12 @@ impl FolderPage {
                 }).detach();
             }
         }
-        s.pics.clone()
+        let pics = s.pics.clone()?;
+        let filter = crate::prefs::file_filter();
+        if filter.mode == 2 || !filter.excluded.is_empty() {
+            return Some(Rc::new(pics.iter().filter(|p| filter.allows(&p.name)).cloned().collect()))
+        }
+        Some(pics)
     }
 
     /// How folder page `folder` shows what it lists: as last picked there, else 瀑布流 for a

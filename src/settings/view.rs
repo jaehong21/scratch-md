@@ -80,6 +80,8 @@ pub(crate) struct SettingsView {
     /// 设置 › 快速笔记's 子文件夹 and 名称格式, saved as they are typed.
     pub(crate) quick_path_field: Entity<crate::design::Input>,
     pub(crate) quick_name_field: Entity<crate::design::Input>,
+    #[cfg(feature = "scratch")]
+    excluded_field: Entity<crate::design::Input>,
     /// 设置 › 网络与隐私 › 网络代理, saved as typed once it reads as a proxy's address.
     #[cfg(not(any(mobile, target_family = "wasm")))]
     picgo_field: Entity<crate::design::Input>,
@@ -113,12 +115,19 @@ impl SettingsView {
         });
         let p = prefs();
         let (quick_path_field, quick_name_field) = (quick_field("YYYY/MM", &p.quick_note_path, cx), quick_field("YYYYMMDD", &p.quick_note_name, cx));
+        #[cfg(feature = "scratch")]
+        let excluded_field = quick_field("tmp, log, bak", &p.files.excluded, cx);
         #[cfg(not(any(mobile, target_family = "wasm")))]
         let picgo_field = quick_field(crate::editor::picgo::DEFAULT, &p.picgo_endpoint, cx);
         let sync_proxy_field = quick_field(tr("跟随系统", "System"), &p.sync_proxy, cx);
         let profile_name_field = quick_field(Box::leak(fdl_core::comments::system_author().into_boxed_str()), &p.profile_name, cx);
         HISTORY_LIMIT.store(store.history_limit(), std::sync::atomic::Ordering::Relaxed);
         let _subs = vec![
+            #[cfg(feature = "scratch")]
+            cx.subscribe(&excluded_field, |w, f, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) {
+                let t = f.read(cx).text.clone();
+                w.set_pref(|p| p.files.excluded = t, cx);
+            }),
             cx.subscribe(&settings_filter, |_, _, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) { cx.notify(); }),
             cx.subscribe(&quick_path_field, |w, f, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) { let t = f.read(cx).text.clone(); w.set_pref(|p| p.quick_note_path = t, cx); }),
             cx.subscribe(&quick_name_field, |w, f, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) { let t = f.read(cx).text.clone(); w.set_pref(|p| p.quick_note_name = t, cx); }),
@@ -138,6 +147,8 @@ impl SettingsView {
             #[cfg(not(any(mobile, target_family = "wasm")))]
             picgo_field,
             settings_filter, quick_path_field, quick_name_field, sync_proxy_field, profile_name_field, avatar_crop: None,
+            #[cfg(feature = "scratch")]
+            excluded_field,
             shortcut_recording: None, shortcut_strokes: vec![], shortcut_error: None,
             store, focus, window: window.window_handle(), host, _subs,
         }
@@ -885,6 +896,18 @@ impl SettingsView {
                         cx.notify();
                     }))).into_any_element()),
             ].into_iter().flatten().collect()))
+            .map(|d| {
+                #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+                let d = d.child(group("group-files", Some(tr("文件和文件夹", "Files and folders")), vec![
+                    row(tr("显示文件", "Show files"), None, self.select("file-mode", vec![tr("所有文件", "All files"), tr("笔记和媒体", "Notes and media"), tr("仅笔记", "Notes only")],
+                        p.files.mode.min(2), |w, i, cx| w.set_pref(|p| p.files.mode = i, cx), cx)).into_any_element(),
+                    row(tr("显示隐藏文件", "Show hidden files"), None, switch("show-hidden", p.files.hidden)
+                        .on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.files.hidden = !p.files.hidden, cx)))).into_any_element(),
+                    row(tr("排除的扩展名", "Excluded extensions"), None, Field::new("excluded-ext").sized(FieldSize::Sm).w(px(200.))
+                        .child(div().flex_1().min_w_0().child(self.excluded_field.clone()))).into_any_element(),
+                ]));
+                d
+            })
             .child(group("group-links", Some(tr("链接与搜索", "Links and search")), links.into_iter().chain([
                 // 网页搜索 opens the selection in the browser; which site is the
                 // user's habit, so it is a preference rather than a constant.

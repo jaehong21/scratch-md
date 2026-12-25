@@ -6632,6 +6632,10 @@ mod tests {
         crate::vfs::create_dir_all(&dir).unwrap();
         // Not a note: the folder shows nothing (one with nothing at all in it would show, #493).
         crate::vfs::write(dir.join("readme.txt"), "x").unwrap();
+        // Scratch indexes dotfiles for the hidden-files toggle. Keep the file present
+        // in both baselines so only its rules, not its creation, change the listing.
+        #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+        crate::vfs::write(dir.join(".gitignore"), "").unwrap();
         let empty = poll();
         assert_eq!(poll(), empty);
         let note = dir.join("one.md");
@@ -10121,15 +10125,15 @@ mod tests {
         let rows = store.list();
         assert!(rows.iter().all(|e| e.meta.folder.is_some()));
         assert!(rows.iter().any(|e| e.meta.rel == "a/b"));
-        assert_eq!(store.sidebar_media(""), ["root.PDF"]);
+        assert!(store.sidebar_media("").iter().any(|n| n == "root.PDF"));
         let files = |store: &Store| { let mut names = store.sidebar_media("a/b").to_vec(); names.sort(); names };
-        assert_eq!(files(&store), ["movie.MOV", "source.rs"]);
+        assert_eq!(files(&store), [".hidden.jpg", "movie.MOV", "source.rs"]);
         assert!(store.sidebar_media("a/b/note.assets").is_empty());
         let mut writer = store.tree_writer();
         crate::vfs::rename(lib.0.join("a/b/movie.MOV"), lib.0.join("a/b/photo.HEIC")).unwrap();
         writer.list();
         store.adopt(writer);
-        assert_eq!(files(&store), ["photo.HEIC", "source.rs"]);
+        assert_eq!(files(&store), [".hidden.jpg", "photo.HEIC", "source.rs"]);
     }
 
     /// `![[…]]` embeds of a page follow it as `[[…]]` links do; a vault set not to

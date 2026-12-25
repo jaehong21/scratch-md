@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 /// the walk: past it the page would only grow slower to lay out.
 const LIMIT: usize = 20_000;
 
+#[derive(Clone)]
 pub(crate) struct Pic {
     pub path: Arc<Path>,
     pub name: String,

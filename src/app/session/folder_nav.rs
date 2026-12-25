@@ -150,15 +150,7 @@ impl Workspace {
             return div().size_full().flex().flex_col().child(header).child(body).into_any_element();
         }
         #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
-        let children = {
-            let mut rows = children;
-            if let Some(folder) = self.entries.iter().find(|e| e.id == id) && self.store.file_rows(folder, None) > 0 {
-                let items = std::rc::Rc::make_mut(&mut rows);
-                self.store.file_rows(folder, Some(items));
-                crate::folder_page::sort_entries(items, self.level_order(Some(&id), cx));
-            }
-            rows
-        };
+        let children = self.folder_page.read(cx).with_files(&self.entries, &id, children, &self.store);
         // the grid scrolls right up to the header: its 8 above the cards is inside the list (`render_page_grid`),
         // not a band between, where a scrolling row was cut off 8 under the header
         // a phone's 批量管理 keeps the cards its page had (`shows_grid`)

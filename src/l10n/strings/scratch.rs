@@ -1,5 +1,12 @@
 //! Scratch for macOS. 繁體中文, 日本語, 한국어, Français, Español, العربية, Türkçe, Tiếng Việt.
 pub(super) const STRINGS: &[super::Row] = &[
+    ("文件和文件夹", ["檔案和資料夾", "ファイルとフォルダ", "파일 및 폴더", "Fichiers et dossiers", "Archivos y carpetas", "الملفات والمجلدات", "Dosyalar ve klasörler", "Tệp và thư mục"]),
+    ("显示文件", ["顯示檔案", "表示するファイル", "표시할 파일", "Fichiers affichés", "Archivos visibles", "عرض الملفات", "Gösterilecek dosyalar", "Tệp hiển thị"]),
+    ("所有文件", ["所有檔案", "すべてのファイル", "모든 파일", "Tous les fichiers", "Todos los archivos", "كل الملفات", "Tüm dosyalar", "Mọi tệp"]),
+    ("笔记和媒体", ["筆記和媒體", "ノートとメディア", "노트 및 미디어", "Notes et médias", "Notas y multimedia", "الملاحظات والوسائط", "Notlar ve medya", "Ghi chú và đa phương tiện"]),
+    ("仅笔记", ["僅筆記", "ノートのみ", "노트만", "Notes uniquement", "Solo notas", "الملاحظات فقط", "Yalnızca notlar", "Chỉ ghi chú"]),
+    ("显示隐藏文件", ["顯示隱藏檔案", "隠しファイルを表示", "숨김 파일 표시", "Afficher les fichiers cachés", "Mostrar archivos ocultos", "عرض الملفات المخفية", "Gizli dosyaları göster", "Hiện tệp ẩn"]),
+    ("排除的扩展名", ["排除的副檔名", "除外する拡張子", "숨길 확장자", "Extensions exclues", "Extensiones excluidas", "الامتدادات المستبعدة", "Hariç tutulan uzantılar", "Phần mở rộng bị loại trừ"]),
     ("搜索命令…", ["搜尋指令…", "コマンドを検索…", "명령 검색…", "Rechercher une commande…", "Buscar comandos…", "البحث عن أمر…", "Komut ara…", "Tìm lệnh…"]),
     ("自动转换箭头", ["自動轉換箭頭", "矢印に自動変換", "화살표 자동 변환", "Conversion automatique des flèches", "Convertir flechas automáticamente", "تحويل الأسهم تلقائيًا", "Okları otomatik dönüştür", "Tự động chuyển đổi mũi tên"]),
     ("输入 ->、<- 和 <-> 时分别转换为 →、← 和 ↔，代码里保持原样。", ["輸入 ->、<- 和 <-> 時分別轉換為 →、← 和 ↔，程式碼裡保持原樣。", "->、<-、<-> を入力すると、それぞれ →、←、↔ に変換します。コード内では変換しません。", "->, <-, <->를 입력하면 각각 →, ←, ↔로 바뀝니다. 코드에서는 입력한 그대로 유지됩니다.", "La saisie de ->, <- et <-> donne respectivement →, ← et ↔, sauf dans le code.", "Al escribir ->, <- y <-> se convierten en →, ← y ↔ respectivamente, excepto en el código.", "تتحول \u{2066}->\u{2069} و\u{2066}<-\u{2069} و\u{2066}<->\u{2069} عند الكتابة إلى \u{2066}→\u{2069} و\u{2066}←\u{2069} و\u{2066}↔\u{2069} على الترتيب، إلا داخل الشيفرة.", "->, <- ve <-> yazdığınızda sırasıyla →, ← ve ↔ olur. Kod içinde değişmez.", "Khi bạn gõ ->, <- và <->, chúng lần lượt chuyển thành →, ← và ↔, trừ trong mã."]),

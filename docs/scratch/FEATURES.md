@@ -19,7 +19,9 @@ Update the relevant entry in the same change as each Scratch feature or fix. For
 
 Scratch desktop lists regular files alongside notes in the sidebar, grid and list. Each direct child counts once, including pictures. Click or press Enter to open common documents and media with the system app. Scripts, executables and unknown types are revealed in the file manager to avoid running them. Ignored paths and managed `.assets` directories stay hidden. File rows do not participate in document editing or batch actions. Sync rules are unchanged.
 
-In a temporary library, put a PDF at the root and a PNG, MOV, DOCX, JSON, Python script and extensionless file in a nested folder. Check six items in the parent, grid, list and expanded sidebar. Rename a file externally and verify refresh. Verify the photo gallery still works. Remove this patch when Quiet lists, counts and opens these files safely.
+Settings → General → Files and folders defaults to all files except dotfiles. Switch to notes and media or notes only, enable hidden files, or exclude extensions (comma-separated, case insensitive). `.DS_Store`, AppleDouble sidecars and hidden directories always stay out. These settings only affect browsing.
+
+In a temporary library, put a PDF at the root and a PNG, MOV, DOCX, JSON, Python script and extensionless file in a nested folder. Check six items in the parent, grid, list and expanded sidebar. Exclude `JSON`, verify five, then check two in media mode and zero in notes mode. Rename a file externally and verify refresh. Verify the photo gallery still works. Remove this patch when Quiet lists, filters, counts and opens these files safely.
 
 During an [upstream sync](UPSTREAM.md#review-the-merge), remove an entry only after verifying that Quiet covers the same behavior without the local patch. Keep the regression test and record the upstream commit in the sync PR.
 

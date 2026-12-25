@@ -150,7 +150,14 @@ pub(super) fn scan_observing(root: &Path, ours: &mut dyn FnMut(&str, &Path, DocK
                 if crate::doc_kind::DocKind::of_name(real).is_some() && !crate::shown::ignored(rules, &child, false) { out.pending.push(child); shows = true; }
                 continue;
             }
-            if name.starts_with('.') { continue; }
+            if name.starts_with('.') {
+                #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+                if kind.fs_is_file() && !matches!(name.as_str(), ".git" | ".DS_Store" | ".quiet")
+                    && !name.starts_with("._") && !crate::shown::ignored(rules, &join_rel(rel, &name), false) {
+                    out.media.entry(rel.to_owned()).or_default().push(name);
+                }
+                continue;
+            }
             // A page's own pictures (`周报.assets/`), as `.assets/` is: not a folder of notes.
             if crate::library_paths::is_assets_dir(&name) && kind.fs_is_dir() { continue; }
             // Links to folders are not followed: a link to a parent would never end.
