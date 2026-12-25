@@ -91,6 +91,8 @@ Settings → About shows the Quiet base version and the first eight characters o
 
 **Quiet upstream** also compares the base version with GitHub’s latest stable Quiet release. Quiet cuts releases on a separate branch, so the latest release can still be behind main. **Release notes** opens Quiet’s latest release on GitHub. Settings → Changelog keeps the notes bundled with this build. The Quiet row is read-only and never offers a download, merge or install.
 
+When a release differs from the integrated Quiet main only in package versions, [sync the version metadata](UPSTREAM.md#release-version-check) so About shows **Latest release**. Keep the release alert for unverified differences. Retire this sync step when Quiet consistently publishes the same versions on main and its tags.
+
 For regression checks, run `scripts/scratch/check.sh` and open About in a disposable library. Check that a matching release can show missing main commits, a newer release shows the base → latest version, and a failed lookup leaves the other results intact. **Check Now** must refresh both rows. This patch can be retired if upstream offers separate fork and upstream comparisons with a read-only release link.
 
 **Update Scratch** builds the displayed revision locally and restarts when ready. **Switch to main** does the same for a build outside main. Both run the installer from the fork’s source, so use them only while you trust that repository. The app must be running from `/Applications/Scratch.app` with the local build tools and signing identity available. The first release build can take several minutes. You can keep editing during the build.

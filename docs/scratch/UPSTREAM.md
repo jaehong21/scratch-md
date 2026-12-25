@@ -36,6 +36,12 @@ The script fetches the two main refs and trial-merges their committed tips. It e
 
 Pick a reviewed main SHA. Check exactly which upstream jobs passed for it. Push CI is lighter than nightly or manually dispatched CI. Use releases as prompts to review the changes. Quiet cuts separate [release branches](../RELEASE.md) and cherry-picks changes back. The tags need not be ancestors of one another. For a release-only fix check `git cherry upstream/main <tag>` after fetching that tag. A minus means an equivalent patch is already present. Prefer waiting for main. Document any urgent cherry-pick with its source SHA and removal condition.
 
+## Release version check
+
+Even after `Already integrated.`, check `gh release view -R s1dashu/quiet-md --json tagName`. If the stable version is newer than Scratch, run `python3 scripts/scratch/quiet-release.py <reviewed-main-sha> <tag>` from the repo root. It fetches the tag without creating a local tag and checks for exact version-only changes to the three manifests, lockfile and Windows installer. For example, `cca42574 v0.2.17` passes; `36fbe1d9 v0.2.17` must fail because it lacks a Markdown fix. If validation fails, leave the release alert intact and review the differences separately.
+
+After resolving the main merge, repeat the command with `--apply` and inspect the staged changes before testing. If only the version changed, create `sync/quiet-version-<version>` from `origin/main` in a clean isolated checkout and use the same command with `--apply`. Use a regular `chore: align Quiet release version <version>` commit for this metadata-only PR. Never merge the release branch. If the patch does not apply cleanly, stop for review. Skip this step when Scratch already carries the version.
+
 ## Prepare a local merge
 
 Start clean, with local main aligned to origin/main. Finish unrelated work separately. For risky changes such as a storage migration, [establish a baseline](https://cohere.com/blog/automating-fork-maintenance-with-ai-agents) on this Scratch revision first. Run the affected feature's test and record the result. For a manual check, use a disposable fixture and save a pristine copy for the second run.
