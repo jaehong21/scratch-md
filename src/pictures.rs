@@ -2,6 +2,8 @@
 //! are shown, a few at a time off the main thread in the order they are wanted, and let go when
 //! unused (`DocImages`), as gpui's own cache never does.
 
+#[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+pub(crate) mod pdf;
 use gpui::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -234,6 +236,11 @@ pub fn picture_ready(path: &Path, long: f32, cx: &App) -> Option<Instant> {
 /// Decodes `path` with its long edge at most `cap` pixels (0: as is), keeping a few pixels of
 /// it for `tiny`.
 pub(crate) fn decode_kept(path: &Path, cap: u32) -> Decoded {
+    #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+    if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("pdf")) {
+        return pdf::open(path).and_then(|pdf| pdf::raster(&pdf, 0, cap.clamp(384, 1024)))
+            .ok_or_else(|| ImageCacheError::Other(Arc::new(anyhow::anyhow!("PDF"))))
+    }
     if let Some(moving) = animated_webp(path, cap) { return Ok(moving) }
     let (im, w, _) = shrunk(path, cap)?;
     if cap > 0 {
