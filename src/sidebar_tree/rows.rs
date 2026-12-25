@@ -51,25 +51,17 @@ impl Sidebar {
             // A folder's 正文 is its own row, not something inside it.
             let notes: HashSet<&str> = entries.iter().filter_map(|e| e.note.as_deref()).collect();
             let parents = entries.iter().filter(|e| !notes.contains(e.id.as_str())).filter_map(|e| e.meta.parent.clone()).collect();
-            #[cfg(all(feature = "scratch", target_os = "macos"))]
+            #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
             let (parents, leaves) = {
                 let mut parents: HashSet<String> = parents;
                 let mut leaves = vec![];
                 for folder in entries.iter().filter(|e| e.meta.folder.is_some()) {
-                    _store.with_sidebar_media(folder, |names| {
-                        if names.is_empty() { return }
-                        parents.insert(folder.id.clone());
-                        if !self.expanded.contains(&folder.id) { return }
-                        for name in names {
-                            let meta = crate::store::Meta { parent: Some(folder.id.clone()), ..Default::default() };
-                            leaves.push(Entry { id: format!("media:{}/{name}", folder.id), title: name.clone(), top: folder.top.clone(), meta,
-                                icon: None, body: Default::default(), props: None, reminders: vec![], links: vec![], note: None, tags: vec![], aliases: vec![] });
-                        }
-                    });
+                    let rows = self.expanded.contains(&folder.id).then_some(&mut leaves);
+                    if _store.file_rows(folder, rows) > 0 { parents.insert(folder.id.clone()); }
                 }
                 (parents, leaves)
             };
-            #[cfg(not(all(feature = "scratch", target_os = "macos")))]
+            #[cfg(not(all(feature = "scratch", not(target_family = "wasm"))))]
             let leaves = [];
             c.rows = crate::tree::Tree::with_leaves(entries, &leaves, Some(order), Some(&overrides)).rows(|id| self.expanded.contains(id)).into_iter()
                 .map(|(e, depth)| Row { entry: Rc::new(crate::tree::face(e)), depth }).collect::<Vec<_>>().into();

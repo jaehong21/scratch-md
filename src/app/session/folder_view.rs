@@ -9,6 +9,18 @@ use std::rc::Rc;
 impl Workspace {
     /// In 批量管理 a click checks or unchecks; otherwise it opens.
     pub(crate) fn card_click(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if crate::sidebar_tree::is_media(id) {
+            if !self.batch.read(cx).on() && let Some(path) = self.store.external_path(id) {
+                // Shell associations can execute scripts and shortcuts. Reveal unknown kinds.
+                let ext = path.extension().and_then(|s| s.to_str()).unwrap_or_default().to_ascii_lowercase();
+                if fdl_core::shown::sidebar_media(&path.to_string_lossy()) || matches!(ext.as_str(),
+                    "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "hwp" | "hwpx" |
+                    "txt" | "csv" | "json" | "yaml" | "yml" | "toml" | "rtf" | "log" | "zip" | "epub") {
+                    cx.open_with_system(&path);
+                } else { cx.reveal_path(&path); }
+            }
+            return
+        }
         if !self.batch.read(cx).on() { return self.open(id, window, cx) }
         if !self.in_batch_scope(id, cx) { return }
         self.batch.update(cx, |b, _| b.tree_focus = false);

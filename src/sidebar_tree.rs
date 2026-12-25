@@ -6,9 +6,7 @@ use std::cell::Cell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-pub(crate) fn is_media(id: &str) -> bool {
-    cfg!(all(feature = "scratch", target_os = "macos")) && id.starts_with("media:")
-}
+pub(crate) use crate::shared_store::is_media;
 
 #[derive(Default)]
 pub(crate) struct Sidebar {

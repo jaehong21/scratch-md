@@ -17,9 +17,9 @@ Update the relevant entry in the same change as each Scratch feature or fix. For
 
 ## Sidebar files
 
-Scratch shows media files with their extension in the theme’s secondary text color at the right edge of the row. Click or press Enter to open one in the macOS default app. Folders remain visible even if they contain only unsupported files or attachments referenced by notes. Hidden files, ignored paths and managed `.assets` directories stay hidden. Media rows do not participate in document editing or batch actions. Sync rules are unchanged.
+Scratch desktop lists regular files alongside notes in the sidebar, grid and list. Each direct child counts once, including pictures. Click or press Enter to open common documents and media with the system app. Scripts, executables and unknown types are revealed in the file manager to avoid running them. Ignored paths and managed `.assets` directories stay hidden. File rows do not participate in document editing or batch actions. Sync rules are unchanged.
 
-In a temporary library, put a PDF at the root, a long PNG filename beside a note and a MOV in a nested folder by itself. Expand the folders, check each extension, open each file, and rename one in Finder to check refresh. Verify the photo gallery still works. Remove this patch when Quiet lists and opens these files safely in the tree.
+In a temporary library, put a PDF at the root and a PNG, MOV, DOCX, JSON, Python script and extensionless file in a nested folder. Check six items in the parent, grid, list and expanded sidebar. Rename a file externally and verify refresh. Verify the photo gallery still works. Remove this patch when Quiet lists, counts and opens these files safely.
 
 During an [upstream sync](UPSTREAM.md#review-the-merge), remove an entry only after verifying that Quiet covers the same behavior without the local patch. Keep the regression test and record the upstream commit in the sync PR.
 
