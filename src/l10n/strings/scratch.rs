@@ -1,5 +1,11 @@
 //! Scratch for macOS. 繁體中文, 日本語, 한국어, Français, Español, العربية, Türkçe, Tiếng Việt.
 pub(super) const STRINGS: &[super::Row] = &[
+    ("打开 PDF 时使用", ["開啟 PDF 時使用", "PDF を開くアプリ", "PDF 열기", "Ouvrir les PDF avec", "Abrir PDF con", "فتح ملفات PDF باستخدام", "PDF açma uygulaması", "Mở PDF bằng"]),
+    ("用默认应用打开", ["用預設應用程式開啟", "既定のアプリで開く", "기본 앱으로 열기", "Ouvrir dans l’application par défaut", "Abrir con la aplicación predeterminada", "فتح بالتطبيق الافتراضي", "Varsayılan uygulamayla aç", "Mở bằng ứng dụng mặc định"]),
+    ("无法预览 PDF", ["無法預覽 PDF", "PDF をプレビューできません", "PDF를 미리 볼 수 없습니다", "Aperçu PDF indisponible", "No se puede previsualizar el PDF", "تعذرت معاينة PDF", "PDF önizlenemiyor", "Không thể xem trước PDF"]),
+    ("上一页", ["上一頁", "前のページ", "이전 페이지", "Page précédente", "Página anterior", "الصفحة السابقة", "Önceki sayfa", "Trang trước"]),
+    ("下一页", ["下一頁", "次のページ", "다음 페이지", "Page suivante", "Página siguiente", "الصفحة التالية", "Sonraki sayfa", "Trang sau"]),
+    ("适合宽度", ["符合寬度", "幅に合わせる", "너비에 맞추기", "Ajuster à la largeur", "Ajustar al ancho", "ملاءمة العرض", "Genişliğe sığdır", "Vừa chiều rộng"]),
     ("文件和文件夹", ["檔案和資料夾", "ファイルとフォルダ", "파일 및 폴더", "Fichiers et dossiers", "Archivos y carpetas", "الملفات والمجلدات", "Dosyalar ve klasörler", "Tệp và thư mục"]),
     ("显示文件", ["顯示檔案", "表示するファイル", "표시할 파일", "Fichiers affichés", "Archivos visibles", "عرض الملفات", "Gösterilecek dosyalar", "Tệp hiển thị"]),
     ("所有文件", ["所有檔案", "すべてのファイル", "모든 파일", "Tous les fichiers", "Todos los archivos", "كل الملفات", "Tüm dosyalar", "Mọi tệp"]),

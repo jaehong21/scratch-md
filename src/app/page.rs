@@ -173,6 +173,11 @@ impl Workspace {
 
     /// 查找和替换 (also ⌘F / ⌘⇧H).
     pub fn find_in_doc(&mut self, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+        if self.view == crate::shell::View::Pdf && let Some(reader) = self.folder_page.read(cx).pdf.clone() {
+            reader.update(cx, |r, cx| r.focus_find(window, cx));
+            return
+        }
         self.close_doc_menu(cx);
         // the document's text is hidden under an open board
         if self.editor.as_ref().is_some_and(|e| e.read(cx).board_open()) { return; }

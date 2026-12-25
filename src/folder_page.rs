@@ -487,9 +487,14 @@ pub(crate) fn in_sort_sub(p: Point<Pixels>) -> bool { SORT_SUB.with(|s| s.get())
 
 type UsedPictures = HashMap<Vec<std::path::PathBuf>, std::sync::Arc<std::collections::HashSet<std::path::PathBuf>>>;
 
+#[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+pub(crate) mod pdf;
+
 pub struct FolderPage {
     #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
     file_level: RefCell<Option<(crate::prefs::FileFilter, Level)>>,
+    #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+    pub(crate) pdf: Option<gpui::Entity<crate::folder_page::pdf::Reader>>,
     picture_refs: Rc<RefCell<UsedPictures>>,
     pub grid: bool,
     /// The list's time columns turned off (#536: a list of titles alone).
@@ -553,6 +558,8 @@ impl Default for FolderPage {
             thumb_failed: Default::default(),
             thumb_task: None,
             folder_grid_scroll: Default::default(),
+            #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+            pdf: None,
             folder_list_scroll: Default::default(),
             // both run down to the window's bottom corner
             grid_scrollbar: Rc::new(crate::design::ScrollBar::corners(0., crate::design::scroll::WINDOW_R)),

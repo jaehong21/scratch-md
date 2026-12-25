@@ -116,6 +116,8 @@ impl TabState {
 
 pub(crate) fn target_of(view: View, current: &Option<String>, folder: &Option<String>) -> Option<String> {
     match view {
+        #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+        View::Pdf => folder.clone(),
         View::Doc => current.clone(),
         View::Folder => folder.clone(),
         View::Trash => Some(TRASH.into()),
