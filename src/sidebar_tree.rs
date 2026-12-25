@@ -20,6 +20,7 @@ pub(crate) struct Sidebar {
     pub(crate) folded_tops: HashSet<String>,
     /// The tree's keyboard cursor (`tree_keys`), and the row its ring is on this frame.
     pub(crate) cursor: Option<String>,
+    pub(crate) pending_g: bool,
     pub(crate) lit: Option<String>,
     /// The folded folder the sidebar marks for an open page hidden in it (`here_row`), worked out
     /// once a frame, and what it was worked out from.
