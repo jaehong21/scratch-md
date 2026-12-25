@@ -212,6 +212,18 @@ mod tests {
         }
     }
     #[test]
+    fn pc_search_and_read_mode_remain_window_bindings() {
+        for (b, key) in [
+            (KeyBinding::new("cmd-j", crate::shell::FocusSearch, None), "ctrl-j"),
+            (KeyBinding::new("ctrl-alt-v", crate::shell::ReadMode, None), "ctrl-alt-v"),
+        ] {
+            let pc = pc_binding(b).unwrap();
+            assert_eq!(pc.keystrokes().iter().map(unparse).collect::<Vec<_>>(), [key]);
+            assert!(pc.predicate().is_none());
+        }
+    }
+
+    #[test]
     fn copy_and_inline_code_keep_distinct_pc_shortcuts() {
         use crate::editor::keymap::{Copy, InlineCode};
         let copy = pc_binding(KeyBinding::new("cmd-c", Copy, Some("Editor"))).unwrap();
@@ -449,6 +461,7 @@ pub(crate) fn info(name: &str) -> Option<(usize, &'static str, &'static str)> {
         "Minimize" => (0, "最小化窗口", "Minimize window"),
         "ToggleFullScreen" => (0, "进入 / 退出全屏", "Enter / exit full screen"),
         "OpenSettings" => (0, "打开设置", "Open Settings"),
+        "ToggleLayout" => (0, "切换双栏 / 三栏布局", "Toggle two / three columns"),
         "ToggleSidebar" => (0, "展开 / 收起侧栏", "Show / hide sidebar"),
         "RevealInSidebar" => (0, "在侧栏中显示", "Reveal in sidebar"),
         "CopyPath" => (1, "复制路径", "Copy path"),

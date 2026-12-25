@@ -1595,8 +1595,19 @@ pub fn write_file(doc: &Document, front: &str, base: Option<&Path>) -> String {
 /// tight. Never reflow unrelated paragraphs to make an empty row fit.
 fn grouped_lines(body: &str, opts: &Options) -> Option<String> {
     if !body.contains(BLANK) || opts.attach.is_some_and(|a| !a.lines) { return None }
-    // An existing spacer is the author's spelling. Don't migrate it on an unrelated save.
-    if opts.original.is_some_and(|o| o.lines().any(|l| l.trim() == BLANK)) { return None }
+    // Keep an untouched spacer in its original context. A marker elsewhere
+    // (even in a code fence) shouldn't force new gaps to use HTML (#846).
+    let mut kept = std::collections::HashSet::new();
+    if let Some(old) = opts.original.filter(|o| o.contains(BLANK)) {
+        let mut prev = None;
+        let mut gap = false;
+        for line in old.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            if line == BLANK { gap = true; continue }
+            if gap && let Some(left) = prev { kept.insert((left, line)); }
+            prev = Some(line);
+            gap = false;
+        }
+    }
     let fresh = opts.original.is_none_or(|o| front_matter(o.trim_start_matches('\u{feff}')).1.trim().is_empty());
     let (blocks, spans) = crate::paste::markdown_to_blocks_with_lines(body, crate::paste::Off { file: true, alt: true, ..Default::default() });
     if blocks.len() < 5 || blocks.len() != spans.len() { return None }
@@ -1613,6 +1624,7 @@ fn grouped_lines(body: &str, opts: &Options) -> Option<String> {
         while i < blocks.len() && spacer(i) { i += 1; }
         if i + 1 >= blocks.len() { break }
         if ![start - 2, start - 1, i, i + 1].into_iter().all(plain) { continue }
+        if kept.contains(&(lines[spans[start - 1].0].trim(), lines[spans[i].0].trim())) { continue }
         if !fresh && (spans[start - 2].1 != spans[start - 1].0 || spans[i].1 != spans[i + 1].0) { continue }
         let mut a = start - 2;
         let mut b = i + 1;
@@ -2041,12 +2053,30 @@ fn match_pieces(old: &[&str], new: &[&str]) -> Vec<Option<usize>> {
 fn table(t: &Table, file: bool, files: &mut impl FnMut(&InlineKind) -> Option<String>) -> String {
     let cols = t.rows.iter().map(|r| r.len()).max().unwrap_or(0).max(1);
     let mut cell = |c: &TableCell| {
-        let s = if c.blocks.iter().any(|b| matches!(b.kind, BlockKind::Todo { .. })) {
+        // Flatten containers before deciding how to escape a cell. Without a to-do the
+        // reader parses all lines together, so two literal dollars can form one equation.
+        let mut flat = Vec::new();
+        let nested = c.blocks.iter().any(|b| !b.children.is_empty() || matches!(b.kind, BlockKind::Table(_)));
+        if nested {
+            let mut stack: Vec<_> = c.blocks.iter().rev().collect();
+            while let Some(b) = stack.pop() {
+                stack.extend(b.children.iter().rev());
+                if let BlockKind::Table(nested) = &b.kind {
+                    stack.extend(nested.rows.iter().flatten().rev().flat_map(|c| c.blocks.iter().rev()));
+                    continue
+                }
+                if b.text.is_empty() && !b.children.is_empty() && !matches!(b.kind, BlockKind::Todo { .. }) { continue }
+                flat.push(b);
+            }
+        }
+        let plain = if nested { &[][..] } else { &c.blocks[..] };
+        let blocks = || plain.iter().chain(flat.iter().copied());
+        let s = if blocks().any(|b| matches!(b.kind, BlockKind::Todo { .. })) {
             // A cell with a to-do: a block a line, `<br>` between, a to-do's marked `[ ]` / `[x]`, an
             // empty line an empty paragraph; each line written alone, as it is read back (a block's
             // own line breaks start blocks then: Loss::LineBreaks).
             let mut lines = vec![];
-            for b in &c.blocks {
+            for b in blocks() {
                 let mut at = 0;
                 for (n, line) in b.text.text.split('\n').enumerate() {
                     let s = inline(&b.text.slice(at..at + line.len()), files);
@@ -2061,8 +2091,8 @@ fn table(t: &Table, file: bool, files: &mut impl FnMut(&InlineKind) -> Option<St
         } else {
             // Its paragraphs are lines of one (`<br>` between), as read back: written as one, escaped alike.
             let mut text = RichText::default();
-            for b in c.blocks.iter().filter(|b| !inline(&b.text, files).is_empty()) {
-                if !text.is_empty() { text.push("\n", Marks::default()) }
+            for (i, b) in blocks().filter(|b| nested || !inline(&b.text, files).is_empty()).enumerate() {
+                if i > 0 { text.push("\n", Marks::default()) }
                 text.append(&b.text);
             }
             inline(&text, files).replace('|', "\\|")
@@ -3084,6 +3114,47 @@ mod tests {
                 assert!(now.len() == was.len() && changed.len() == 1, "block {i}:\n{out}");
             }
         }
+    }
+
+    #[test]
+    fn nested_cell_escapes_dollars_across_lines() {
+        let mut d = parse_file("| title |\n| --- |\n| body |\n", "t", None);
+        let BlockKind::Table(t) = &mut d.blocks[0].kind else { panic!() };
+        let mut quote = Block::text("");
+        quote.kind = BlockKind::Quote;
+        quote.children = vec![Block::text("$"), Block::new(BlockKind::Text, crate::paste::md_inline("<u>$</u>"))];
+        t.rows[1][0].blocks = vec![quote];
+        let md = write_file(&d, "", None);
+        assert!(md.contains(r"\$<br><u>$</u>"), "{md}");
+        assert_eq!(write_file(&parse_file(&md, "t", None), "", None), md);
+    }
+
+    #[test]
+    fn markdown_table_keeps_nested_words_in_order() {
+        let mut d = parse_file("| Kind | Content |\n| --- | --- |\n| sample | parent |\n", "t", None);
+        let BlockKind::Table(t) = &mut d.blocks[0].kind else { panic!() };
+        let cell = &mut t.rows[1][1];
+        let mut parent = Block::text("parent");
+        parent.kind = BlockKind::Todo { done: false };
+        let mut child = Block::text("child");
+        child.kind = BlockKind::Todo { done: true };
+        parent.children.push(child);
+        let mut quote = Block::text("");
+        quote.kind = BlockKind::Quote;
+        quote.children.push(Block::text("quoted | text"));
+        cell.blocks = vec![parent, quote, Block::text("after")];
+        let md = write_file(&d, "", None);
+        assert!(md.contains("[ ] parent<br>[x] child<br>quoted \\| text<br>after"), "{md}");
+        assert_eq!(write_file(&parse_file(&md, "t", None), "", None), md);
+    }
+
+    #[test]
+    fn a_legacy_spacer_does_not_force_html_on_other_groups() {
+        let original = "a\nb\n&nbsp;\nc\nd\n\n# More\n\ne\nf\ng\nh\n";
+        assert_eq!(preserved(original, |_| {}), original);
+        let saved = preserved(original, |d| d.blocks.insert(8, Block::text("")));
+        assert_eq!(saved, "a\nb\n&nbsp;\nc\nd\n\n# More\n\ne\nf\n\ng\nh\n");
+        assert_eq!(preserved(&saved, |_| {}), saved);
     }
 
     fn preserved(original: &str, edit: impl FnOnce(&mut Document)) -> String {

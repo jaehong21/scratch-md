@@ -24,6 +24,8 @@ In a disposable library open a multipage PDF with embedded fonts. Check Korean t
 
 ## Sidebar files
 
+In three columns, the middle list shows notes. Regular files stay in the left tree under expanded folders, including folders that contain only files. Toggle twice with ⌘⇧\ and verify a PDF stays visible while a Markdown note moves to the middle and back. Keep this integration until Quiet supports regular files in both layouts.
+
 PDF cards render page one with Hayro using the background picture queue and cache. Check a multipage PDF beside an image and an unreadable PDF: the filenames must remain usable even if a preview fails. Replace the renderer when upstream has cross-platform PDF cards.
 
 Scratch desktop lists regular files alongside notes in the sidebar, grid and list. Each direct child counts once, including pictures. Click or press Enter to open common documents and media with the system app. Scripts, executables and unknown types are revealed in the file manager to avoid running them. Ignored paths and managed `.assets` directories stay hidden. File rows do not participate in document editing or batch actions. Sync rules are unchanged.

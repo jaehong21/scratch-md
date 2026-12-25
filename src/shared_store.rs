@@ -654,11 +654,15 @@ impl SharedStore {
         self.each(|s| { let mut v = s.settings(); v.set_assets_beside(on); if let Err(e) = s.save_settings(&v) { out = Err(e) } });
         out
     }
+    /// Resolve only. Plain clipboard text doesn't need an attachment folder (#913).
+    pub fn assets_path_for(&self, id: &str) -> std::path::PathBuf {
+        self.0.try_borrow_mut().ok().and_then(|mut sh| sh.tops.store_of(id).map(|s| s.assets_dir_for(id))).unwrap_or_else(Store::assets_dir)
+    }
     /// Where page `id`'s new pictures and attachments go (`Store::assets_dir_for`), made; the
     /// top-level folder in front's `.assets/` when the page is not in a library (or the store is
     /// busy: never waited on here).
     pub fn assets_dir_for(&self, id: &str) -> std::path::PathBuf {
-        let d = self.0.try_borrow_mut().ok().and_then(|mut sh| sh.tops.store_of(id).map(|s| s.assets_dir_for(id))).unwrap_or_else(Store::assets_dir);
+        let d = self.assets_path_for(id);
         let _ = fdl_core::vfs::create_dir_all(&d);
         d
     }
@@ -892,20 +896,40 @@ mod tests {
         let mut sidebar = crate::sidebar_tree::Sidebar::default();
         let order = Order { field: PageSort::Title, dir: SortDir::Asc, folders_first: true };
         let overrides = Rc::default();
-        let rows = |s: &crate::sidebar_tree::Sidebar| s.rows(&entries, (entries.generation(), 0), order, Rc::clone(&overrides), &store);
+        let rows = |s: &crate::sidebar_tree::Sidebar, three| s.rows(&entries, (entries.generation(), 0), order, Rc::clone(&overrides), &store, three);
         sidebar.expanded.extend(entries.iter().filter(|e| top_of_row(&e.id).is_some()).map(|e| e.id.clone()));
         let folder = entries.iter().find(|e| e.meta.rel == "inner").unwrap();
-        let media = |s: &crate::sidebar_tree::Sidebar| rows(s).iter().filter(|r| crate::sidebar_tree::is_media(&r.entry.id)).map(|r| {
+        let media = |s: &crate::sidebar_tree::Sidebar, three| rows(s, three).iter().filter(|r| crate::sidebar_tree::is_media(&r.entry.id)).map(|r| {
             assert_eq!(r.entry.title, "슬라이드.PDF");
             assert!(!crate::sidebar_batch::Batch::default().accepts(&r.entry));
             r.entry.id.clone()
         }).collect::<Vec<_>>();
-        assert_eq!(media(&sidebar).len(), 1);
+        assert_eq!(media(&sidebar, false).len(), 1);
         assert!(sidebar.drag.has_children(&folder.id));
         sidebar.expanded.insert(folder.id.clone());
-        let both = media(&sidebar);
+        let both = media(&sidebar, false);
         assert_eq!(both.len(), 2);
         assert_ne!(both[0], both[1]);
+        assert_eq!(media(&sidebar, true), both);
+        assert!(sidebar.drag.has_children(&folder.id));
+        assert_eq!(media(&sidebar, false), both);
+    }
+
+    #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+    #[test]
+    fn scratch_layout_switch_refreshes_note_rows_without_folding() {
+        use crate::page_order::{Order, PageSort, SortDir};
+        let (_dir, mut store) = nested("Plan.md", "Plan");
+        let entries = crate::entries::Entries::from(store.list());
+        let mut sidebar = crate::sidebar_tree::Sidebar::default();
+        sidebar.expanded.extend(entries.iter().filter(|e| e.meta.folder.is_some()).map(|e| e.id.clone()));
+        let order = Order { field: PageSort::Title, dir: SortDir::Asc, folders_first: true };
+        let overrides = Rc::default();
+        let has_note = |three| sidebar.rows(&entries, (entries.generation(), 0), order, Rc::clone(&overrides), &store, three)
+            .iter().any(|r| r.entry.meta.rel.ends_with("Plan.md"));
+        assert!(has_note(false));
+        assert!(!has_note(true));
+        assert!(has_note(false));
     }
 
     fn ids(s: &mut SharedStore, rel_end: &str) -> (String, String) {
