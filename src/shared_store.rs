@@ -84,6 +84,15 @@ fn shown_in(entries: &[(String, Vec<Entry>)], id: &str, key: &str) -> bool { ent
 pub fn no_folder() -> anyhow::Error { anyhow::anyhow!("{}", crate::l10n::tr("还没有打开任何文件夹", "No folder is open yet")) }
 
 impl gpui::Global for SharedStore {}
+
+impl crate::prefs::FileFilter {
+    pub(crate) fn allows(&self, name: &str) -> bool {
+        if self.mode == 2 || (!self.hidden && name.starts_with('.')) || (self.mode == 1 && !fdl_core::shown::sidebar_media(name)) { return false }
+        let Some(ext) = Path::new(name).extension().and_then(|s| s.to_str()) else { return true };
+        !self.excluded.split([',', ';', ' ']).map(|s| s.trim().trim_start_matches('.')).any(|s| !s.is_empty() && s.eq_ignore_ascii_case(ext))
+    }
+}
+
 pub(crate) fn is_media(id: &str) -> bool {
     cfg!(all(feature = "scratch", not(target_family = "wasm"))) && id.starts_with("media:")
 }
@@ -224,18 +233,20 @@ impl SharedStore {
         { let _ = (folder, rows); 0 }
         #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
         {
-        let sh = self.0.borrow();
-        let Some(store) = sh.tops.folder(&folder.top).and_then(|f| f.store.as_ref()) else { return 0 };
-        let dir = if top_of_row(&folder.id).is_some() { "" } else { &folder.meta.rel };
-        let names = store.sidebar_media(dir);
-        if let Some(rows) = rows {
-            rows.extend(names.iter().map(|name| {
-                let meta = crate::store::Meta { parent: Some(folder.id.clone()), ..Default::default() };
-                Entry { id: format!("media:{}/{name}", folder.id), title: name.clone(), top: folder.top.clone(), meta,
-                    icon: None, body: Default::default(), props: None, reminders: vec![], links: vec![], note: None, tags: vec![], aliases: vec![] }
-            }));
-        }
-        names.len()
+            let sh = self.0.borrow();
+            let Some(store) = sh.tops.folder(&folder.top).and_then(|f| f.store.as_ref()) else { return 0 };
+            let dir = if top_of_row(&folder.id).is_some() { "" } else { &folder.meta.rel };
+            let filter = crate::prefs::file_filter();
+            let names = store.sidebar_media(dir).iter().filter(|n| filter.allows(n));
+            if let Some(rows) = rows {
+                let start = rows.len();
+                rows.extend(names.map(|name| {
+                    let meta = crate::store::Meta { parent: Some(folder.id.clone()), ..Default::default() };
+                    Entry { id: format!("media:{}/{name}", folder.id), title: name.clone(), top: folder.top.clone(), meta,
+                        icon: None, body: Default::default(), props: None, reminders: vec![], links: vec![], note: None, tags: vec![], aliases: vec![] }
+                }));
+                rows.len() - start
+            } else { names.count() }
         }
     }
 

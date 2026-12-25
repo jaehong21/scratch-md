@@ -488,6 +488,8 @@ pub(crate) fn in_sort_sub(p: Point<Pixels>) -> bool { SORT_SUB.with(|s| s.get())
 type UsedPictures = HashMap<Vec<std::path::PathBuf>, std::sync::Arc<std::collections::HashSet<std::path::PathBuf>>>;
 
 pub struct FolderPage {
+    #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+    file_level: RefCell<Option<(crate::prefs::FileFilter, Level)>>,
     picture_refs: Rc<RefCell<UsedPictures>>,
     pub grid: bool,
     /// The list's time columns turned off (#536: a list of titles alone).
@@ -571,6 +573,8 @@ impl Default for FolderPage {
             anchors: Default::default(),
             folders: Default::default(),
             level: Default::default(),
+            #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+            file_level: Default::default(),
             list_hover: None,
             masonry: Default::default(),
         }
@@ -578,6 +582,24 @@ impl Default for FolderPage {
 }
 
 impl FolderPage {
+    #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+    pub(crate) fn with_files(&self, entries: &crate::entries::Entries, id: &str, mut rows: Rc<Vec<Entry>>, store: &crate::shared_store::SharedStore) -> Rc<Vec<Entry>> {
+        let key = (entries.generation(), held_generation());
+        let order = self.effective_order(Some(id), entries);
+        let filter = crate::prefs::file_filter();
+        let mut cache = self.file_level.borrow_mut();
+        if let Some((f, l)) = cache.as_ref() && f == &filter && l.key == key && l.order == order && l.parent.as_deref() == Some(id) {
+            return l.entries.clone()
+        }
+        if let Some(folder) = entries.iter().find(|e| e.id == id) && store.file_rows(folder, None) > 0 {
+            let items = Rc::make_mut(&mut rows);
+            store.file_rows(folder, Some(items));
+            sort_entries(items, order);
+        }
+        *cache = Some((filter, Level { key, order, parent: Some(id.to_owned()), entries: rows.clone() }));
+        rows
+    }
+
     /// One level of the tree as a folder's page shows it, from the window's rows: the level last
     /// shown while the rows, the visits held and the order stay as they were.
     /// Cards show no body, links or reminders: the entries come without them (`tree::face`).

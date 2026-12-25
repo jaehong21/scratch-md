@@ -47,7 +47,8 @@ impl Sidebar {
     pub(crate) fn rows(&self, entries: &crate::entries::Entries, key: (u64, u64), order: crate::page_order::Order, overrides: Rc<crate::page_order::FolderSorts>, _store: &crate::shared_store::SharedStore) -> Rc<Vec<Row>> {
         let mut c = self.drag.rows.borrow_mut();
         // 文件夹级排序 travels with the rows: a new map (`set_override`) is a new `Rc`.
-        if c.key != key || c.order != Some(order) || !Rc::ptr_eq(&c.overrides, &overrides) || c.expanded != self.expanded {
+        let filter = crate::prefs::file_filter();
+        if c.filter != filter || c.key != key || c.order != Some(order) || !Rc::ptr_eq(&c.overrides, &overrides) || c.expanded != self.expanded {
             // A folder's 正文 is its own row, not something inside it.
             let notes: HashSet<&str> = entries.iter().filter_map(|e| e.note.as_deref()).collect();
             let parents = entries.iter().filter(|e| !notes.contains(e.id.as_str())).filter_map(|e| e.meta.parent.clone()).collect();
@@ -67,7 +68,7 @@ impl Sidebar {
                 .map(|(e, depth)| Row { entry: Rc::new(crate::tree::face(e)), depth }).collect::<Vec<_>>().into();
             let mut by_id: Vec<usize> = (0..c.rows.len()).collect();
             by_id.sort_by(|&a, &b| c.rows[a].entry.id.cmp(&c.rows[b].entry.id));
-            *c = RowCache { by_id: by_id.into(), key, order: Some(order), overrides, expanded: self.expanded.clone(), rows: std::mem::take(&mut c.rows), parents };
+            *c = RowCache { filter, by_id: by_id.into(), key, order: Some(order), overrides, expanded: self.expanded.clone(), rows: std::mem::take(&mut c.rows), parents };
         }
         let Some(drag) = self.drag.active.as_ref().filter(|d| d.started) else { return c.rows.clone() };
         Rc::new(c.rows.iter().filter(|r| !drag.excluded.contains(&r.entry.id) && !r.entry.meta.parent.as_ref().is_some_and(|p| drag.excluded.contains(p))).cloned().collect())
