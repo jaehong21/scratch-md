@@ -97,7 +97,14 @@ impl Workspace {
         let Some(id) = id else { return };
         if self.focus_mode.on() { self.leave_focus(window, cx); }
         self.set_sidebar(true, cx);
+        // In three columns only the containing folder appears in the tree.
+        #[cfg(feature = "scratch")]
+        let id = if self.notes.width > 0. && self.view == crate::shell::View::Doc { self.notes.folder.clone().unwrap_or(id) } else { id };
+        #[cfg(feature = "scratch")]
+        self.sidebar.update(cx, |s, _| s.cursor = Some(id.clone()));
         self.reveal_sidebar_row(id, window, cx);
+        #[cfg(feature = "scratch")]
+        self.enter_tree(window, cx);
     }
 
     /// A confirmed search result also reveals its row, without changing focus mode or opening a hidden sidebar.

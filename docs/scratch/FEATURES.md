@@ -8,6 +8,7 @@ For `scratch.jaehong21.com`, use Workers Builds on `scratch-md-site` with root `
 
 | Area | What Scratch changes | Where to check |
 |---|---|---|
+| [Sidebar keyboard navigation](#sidebar-keyboard-navigation) | Focus the revealed row and browse with Vim keys. | [Tree keys](../../src/app/session/tree_keys.rs) |
 | [Sidebar files](#sidebar-files) | Browse images, PDFs, video and audio alongside notes. | [File types](../../crates/core/src/shown.rs) and [sidebar rows](../../src/sidebar_tree/rows.rs) |
 | [PDF reader](#pdf-reader) | Read PDF files in a tab. | [Reader](../../src/folder_page/pdf.rs) |
 | [Arrow shortcuts](#arrow-shortcuts) | Convert typed arrows independently of Smart punctuation. | [Typing tests](../../crates/core/src/editor/core.rs) and [preferences](../../src/prefs.rs) |
@@ -26,6 +27,12 @@ Update the relevant entry in the same change as each Scratch feature or fix. For
 Scratch opens PDF files from the sidebar, grid and list in a read-only tab. The percentage is relative to page width. Select text on one page to copy it. Find uses the PDF's text layer; Enter and Shift+Enter cycle through results. Scans without text have no searchable words. The default-app button is available even if the file is unreadable, encrypted or above the 256 MiB loading limit. General → Files and folders can route all PDF clicks to the system app.
 
 In a disposable library open a multipage PDF with embedded fonts. Check Korean text, continuous scrolling, page controls, zoom, search, copy and switching tabs. Open the same file from both views and verify it reuses the tab. Test a truncated PDF and the external-app preference. Drop this implementation when Quiet provides a portable in-app reader with these controls.
+
+## Sidebar keyboard navigation
+
+Reveal in Sidebar (⌘⇧B) shows the current row and gives it keyboard focus. In the three-column layout the tree shows the containing folder. Search results keep their usual focus. With Vim enabled, `j` / `k` and Ctrl+N / Ctrl+P move down / up, `h` / `l` act like left / right, `gg` / `G` go to the first / last row and Ctrl+D / Ctrl+U move half a viewport. Enter toggles a folder in place or opens a document, including a document with children. Space opens a note while keeping tree focus. Esc returns to the open editor.
+
+In a temporary library, hide the sidebar with a nested note open, press ⌘⇧B and check its focus ring. Move to its parent, fold and unfold with Enter, then preview a sibling with Space and open it with Enter. Check that Esc returns to the editor and that a new reveal overrides the previous cursor. Disable Vim and check that arrows still work and letters do not move the cursor. Remove this patch when Quiet supports the same focus and Vim tree navigation.
 
 ## Sidebar files
 
