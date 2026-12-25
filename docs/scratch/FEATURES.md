@@ -68,7 +68,11 @@ Run `scripts/scratch/check.sh`. In a disposable note, press ⌘Enter on a to-do,
 
 Open **View → Command palette** (⇧⌘P, configurable in Settings → Shortcuts) or start a document search with `>`. Type a command or settings page, use ↑/↓ to select, Enter to run and Esc to close. The palette offers rename, format conversion, path copying and deletion for the current document when available. `trash` opens Trash. Backspace in an empty palette or the Search documents shortcut returns to document search. The board keeps its own palette.
 
-In a temporary library, rebind Search documents to ⌘P. Try ⌘P then `>rename`, edit the sidebar name and press Enter. Use ⇧⌘P to convert a Quiet document to Markdown and check that the reverse command appears. Verify that `delete` asks for confirmation even for a single note, Esc keeps the note, and `shortcuts` opens Settings → Shortcuts. Check that locked documents offer no edits. Quiet can replace this patch when its palette supports these commands, the search prefix and configured keys while preserving the board shortcuts and deletion and conversion safeguards.
+Search for `pin` and run **Pin**. Check that the current note appears in the sidebar’s Pinned section. Search for `pin` again and run **Unpin** to remove it. The tab should stay in place.
+
+In a note with headings, search for `toc`, `outline` or `table of contents`. Run **Show table of contents** or **Hide table of contents** and reopen the palette. The opposite action should appear, including on locked notes. Check that neither action appears in a note without headings or with the outline disabled in Appearance.
+
+In a temporary library, rebind Search documents to ⌘P. Try ⌘P then `>rename`, edit the sidebar name and press Enter. Use ⇧⌘P to convert a Quiet document to Markdown and check that the reverse command appears. Verify that `delete` asks for confirmation even for a single note, Esc keeps the note, and `shortcuts` opens Settings → Shortcuts. Check that locked documents offer no edits. Quiet can replace this patch when its palette supports these commands, including outline visibility, the search prefix and configured keys while preserving the board shortcuts and deletion and conversion safeguards.
 
 ## Reusing quick notes
 

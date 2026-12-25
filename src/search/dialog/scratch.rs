@@ -5,7 +5,7 @@ use crate::l10n::tr;
 use fdl_core::board::fuzzy::{fuzzy_match, palette_query};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Command { Rename, Convert(bool), CopyPath, Delete, Settings(usize) }
+pub(crate) enum Command { Rename, Convert(bool), CopyPath, Pin(bool), Catalogue(bool), Delete, Settings(usize) }
 
 pub(crate) enum Ask {
     Open(String),
