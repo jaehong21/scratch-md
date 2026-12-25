@@ -13,6 +13,12 @@ impl Workspace {
             if !self.batch.read(cx).on() && let Some(path) = self.store.external_path(id) {
                 // Shell associations can execute scripts and shortcuts. Reveal unknown kinds.
                 let ext = path.extension().and_then(|s| s.to_str()).unwrap_or_default().to_ascii_lowercase();
+                #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+                if ext == "pdf" && !crate::prefs::prefs().files.external_pdf {
+                    if let Some(tab) = self.tab_showing(id) { self.activate_tab(tab, window, cx); }
+                    else { self.new_tab(Some(id.to_owned()), true, window, cx); }
+                    return
+                }
                 if fdl_core::shown::sidebar_media(&path.to_string_lossy()) || matches!(ext.as_str(),
                     "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "hwp" | "hwpx" |
                     "txt" | "csv" | "json" | "yaml" | "yml" | "toml" | "rtf" | "log" | "zip" | "epub") {

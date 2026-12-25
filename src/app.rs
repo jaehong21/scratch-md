@@ -274,6 +274,8 @@ pub fn bind_keys(cx: &mut App) {
         #[cfg(all(feature = "scratch", target_os = "macos"))]
         KeyBinding::new("cmd-shift-p", crate::shell::OpenCommandPalette, Some("Workspace && !Board && !Confirm && !QuietDialog")),
         KeyBinding::new("cmd-f", FindInDoc, None),
+        #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+        KeyBinding::new("cmd-c", crate::editor::keymap::Copy, Some("PdfReader")),
         KeyBinding::new("cmd-shift-h", ReplaceInDoc, None),
         // The dialog takes focus while it is up, so ↩ never reaches the document.
         KeyBinding::new("enter", ConfirmOk, Some("Confirm")),
@@ -2937,6 +2939,13 @@ impl Workspace {
             View::Default => self.render_empty(cx),
             View::Folder if self.phone_pages(window, cx) => self.render_phone_list(window, cx),
             View::Folder => self.render_folder(window, cx),
+            #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+            View::Pdf => {
+                let reader = self.folder_page.read(cx).pdf.clone();
+                let title = self.folder_current.as_deref().unwrap_or_default().rsplit('/').next().unwrap_or_default().to_owned();
+                let header = crate::app::regions::page_header_with(self, div().truncate().child(title), 18., cx);
+                div().size_full().flex().flex_col().child(header).children(reader).into_any_element()
+            }
             View::Trash => self.render_trash(cx),
             View::Settings => self.settings.clone().into_any_element(),
         }

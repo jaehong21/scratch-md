@@ -47,6 +47,8 @@ pub struct RowMenu {
 /// What the main pane shows: the open document, a folder's page, 回收站 or 设置.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
+    #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+    Pdf,
     Doc,
     /// No page picked (a start, what was open went away): the default folder's page
     /// (`Workspace::default_folder`), or the empty state when no folder is open.

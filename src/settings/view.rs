@@ -905,6 +905,8 @@ impl SettingsView {
                         .on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.files.hidden = !p.files.hidden, cx)))).into_any_element(),
                     row(tr("排除的扩展名", "Excluded extensions"), None, Field::new("excluded-ext").sized(FieldSize::Sm).w(px(200.))
                         .child(div().flex_1().min_w_0().child(self.excluded_field.clone()))).into_any_element(),
+                    row(tr("打开 PDF 时使用", "Open PDFs with"), None, segmented("open-pdf", &["Scratch", tr("系统默认", "Default")],
+                        p.files.external_pdf as usize, |w, i, cx| w.set_pref(|p| p.files.external_pdf = i == 1, cx), cx)).into_any_element(),
                 ]));
                 d
             })

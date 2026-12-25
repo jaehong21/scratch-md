@@ -145,6 +145,7 @@ impl BoardPrefs {
 #[derive(Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub(crate) struct FileFilter {
+    pub external_pdf: bool,
     pub mode: usize,
     pub hidden: bool,
     pub excluded: String,

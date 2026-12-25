@@ -40,6 +40,16 @@ impl Workspace {
     /// Show a target in the tab in front: a page's id, 回收站 or 设置; nothing for one gone.
     pub(crate) fn open_target(&mut self, target: &str, window: &mut Window, cx: &mut Context<Self>) {
         match target {
+            #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+            id if crate::sidebar_tree::is_media(id) && id.to_ascii_lowercase().ends_with(".pdf") => {
+                if let Some(path) = self.store.external_path(id) {
+                    let reader = cx.new(|cx| crate::folder_page::pdf::Reader::new(path, window, cx));
+                    self.folder_page.update(cx, |p, _| p.pdf = Some(reader));
+                    self.folder_current = Some(id.to_owned());
+                    self.view = View::Pdf;
+                    cx.notify();
+                }
+            }
             TRASH => self.show_view(View::Trash, cx),
             SETTINGS => self.show_view(View::Settings, cx),
             id if self.entries.iter().any(|e| e.id == id) => { self.try_open(id, window, cx); }
@@ -430,7 +440,8 @@ impl Workspace {
     fn restored_node(&mut self, n: SavedNode, panes: &mut Vec<Pane>, focus: &mut Option<u64>, cx: &mut Context<Self>) -> Option<Node> {
         match n {
             SavedNode::Pane { tabs, active, focus: f } => {
-                let known = |w: &Self, t: &Option<String>| t.as_deref().is_none_or(|t| t == TRASH || w.entries.iter().any(|e| e.id == t));
+                let known = |w: &Self, t: &Option<String>| t.as_deref().is_none_or(|t| t == TRASH || w.entries.iter().any(|e| e.id == t)
+                    || (crate::sidebar_tree::is_media(t) && t.to_ascii_lowercase().ends_with(".pdf") && w.store.external_path(t).is_some_and(|p| p.is_file())));
                 let tabs: Vec<SavedTab> = tabs.into_iter().map(|mut t| { t.target = non_settings(t.target); t }).collect();
                 let active_target = tabs.get(active).map(|t| t.target.clone());
                 let tabs: Vec<SavedTab> = tabs.into_iter().filter(|t| known(self, &t.target)).collect();
@@ -484,6 +495,7 @@ impl Workspace {
         use crate::l10n::tr;
         let entry = |id: &str| self.entries.iter().find(|e| e.id == id);
         let page = |id: &str| -> (SharedString, Glyph) {
+            if crate::sidebar_tree::is_media(id) { return (id.rsplit('/').next().unwrap_or(id).to_owned().into(), Glyph::Icon("file-text")) }
             match entry(id) {
                 Some(e) if e.meta.folder.is_some() || crate::shared_store::top_of_row(id).is_some() => (crate::l10n::display_title(&e.title).into(), Glyph::Icon("folder")),
                 Some(e) => {
@@ -498,6 +510,8 @@ impl Workspace {
             (View::Default, Some(SETTINGS)) | (View::Settings, _) => (tr("设置", "Settings").into(), Glyph::Icon("settings-gear")),
             (View::Default, Some(id)) => page(id),
             (View::Doc, _) => current.as_deref().map(page).unwrap_or_else(|| (tr("正在打开…", "Opening…").into(), Glyph::Icon("doc"))),
+            #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+            (View::Pdf, _) => page(folder.as_deref().unwrap_or_default()),
             (View::Folder, _) => folder.as_deref().map(page).unwrap_or_else(|| (tr("新标签页", "New Tab").into(), Glyph::Icon("folder"))),
             (View::Default, None) => (tr("新标签页", "New Tab").into(), Glyph::Icon("folder")),
         }
