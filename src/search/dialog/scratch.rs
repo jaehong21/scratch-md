@@ -5,7 +5,7 @@ use crate::l10n::tr;
 use fdl_core::board::fuzzy::{fuzzy_match, palette_query};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Command { Rename, Convert(bool), CopyPath, Pin(bool), Catalogue(bool), Delete, CollapseAll, Settings(usize) }
+pub(crate) enum Command { Rename, Convert(bool), CopyPath, Pin(bool), Catalogue(bool), Delete, CollapseAll, QuickNote, Settings(usize) }
 
 pub(crate) enum Ask {
     Open(String),
@@ -22,11 +22,13 @@ pub(crate) struct Item {
 
 impl Item {
     fn settings(&self) -> bool { matches!(self.command, Command::Settings(_)) }
+    fn global(&self) -> bool { matches!(self.command, Command::QuickNote | Command::Settings(_)) }
 
     fn group(&self) -> [&'static str; 2] {
         match self.command {
             Command::Settings(_) => [tr("设置", "Settings"), "settings"],
             Command::CollapseAll => [tr("顶层文件夹", "Top-level folder"), "folder"],
+            Command::QuickNote => [tr("窗口", "Window"), "window"],
             _ => [tr("文档", "Document"), "document"],
         }
     }
@@ -42,7 +44,11 @@ pub(crate) struct Palette {
 
 impl Palette {
     fn run(&self, command: Command) -> Ask {
-        let target = if command == Command::CollapseAll { self.top.as_ref().map(|(key, _)| key.clone()) } else { self.target.clone() };
+        let target = match command {
+            Command::CollapseAll => self.top.as_ref().map(|(key, _)| key.clone()),
+            Command::QuickNote | Command::Settings(_) => None,
+            _ => self.target.clone(),
+        };
         Ask::Run(command, target)
     }
 
@@ -85,7 +91,7 @@ impl SearchDialog {
     pub(crate) fn refresh_palette(&mut self, build: impl FnOnce(&App) -> Palette, cx: &mut Context<Self>) {
         if let Some((lang, p)) = &self.palette && *lang != crate::l10n::lang() {
             let mut updated = build(cx);
-            if updated.target != p.target { updated.items.retain(Item::settings); }
+            if updated.target != p.target { updated.items.retain(Item::global); }
             let query = self.field.read(cx).text.clone();
             self.show_palette(updated, &query, cx);
             self.scroll.set_offset(point(px(0.), px(0.)));
@@ -149,9 +155,14 @@ impl SearchDialog {
                 list = list.child(MenuLabel::new(item.group()[0]));
             }
             let command = item.command;
+            let shortcut = match command {
+                Command::CopyPath => Some("workspace::CopyPath"),
+                Command::QuickNote => Some("quick_note::QuickNew"),
+                _ => None,
+            };
             list = list.child(MenuItem::new(("palette-command", i)).icon(item.icon).label(item.label)
                 .selected(self.sel == Some(row)).destructive(command == Command::Delete)
-                .when(command == Command::CopyPath, |d| d.child(keycaps("workspace::CopyPath", cx)))
+                .when_some(shortcut, |d, action| d.child(keycaps(action, cx)))
                 .when(item.settings(), |d| d.child(icon("chevron-right", 14., Theme::icon_muted())))
                 .on_mouse_move(cx.listener(move |d, _: &MouseMoveEvent, _, cx| {
                     if d.sel != Some(row) { d.sel = Some(row); cx.notify(); }
@@ -162,7 +173,7 @@ impl SearchDialog {
         }
         let selected = self.sel.and_then(|s| hits.get(s)).map(|&i| &p.items[i]);
         let target = match selected {
-            Some(c) if c.settings() => tr("设置", "Settings").to_string(),
+            Some(c) if c.global() => c.group()[0].to_string(),
             Some(c) if c.command == Command::CollapseAll => p.top.as_ref().map(|(_, title)| title.clone()).unwrap_or_default(),
             Some(_) => p.title.clone(),
             None => String::new(),
