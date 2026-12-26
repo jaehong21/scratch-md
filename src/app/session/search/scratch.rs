@@ -25,6 +25,9 @@ pub(super) fn palette(w: &Workspace, cx: &App) -> Palette {
             p.items.push(collapse_item());
         }
     }
+    if w.store.quick_note_folder().is_some() {
+        p.items.push(quick_note_item());
+    }
     p.items.extend(setting_items());
     p
 }
@@ -40,6 +43,10 @@ fn active_top(w: &Workspace) -> Option<&str> {
 
 fn collapse_item() -> Item {
     Item { command: Command::CollapseAll, icon: "chevrons-down-up", label: tr("全部折叠", "Collapse all"), keywords: "collapse all folders sidebar" }
+}
+
+fn quick_note_item() -> Item {
+    Item { command: Command::QuickNote, icon: "sticky-note", label: tr("快速新建笔记", "Quick note"), keywords: "quick note quicknote new window" }
 }
 
 fn document_commands(w: &Workspace, cx: &App) -> Palette {
@@ -75,6 +82,12 @@ pub(super) fn answer(w: &mut Workspace, ask: &Ask, window: &mut Window, cx: &mut
         }
         return;
     }
+    if cmd == Command::QuickNote {
+        if w.store.quick_note_folder().is_some() {
+            cx.defer(crate::app::quick_note::open);
+        }
+        return;
+    }
     if let Command::Settings(i) = cmd {
         match NAV.get(i) {
             Some(Some(page)) => w.open_settings(*page, cx),
@@ -99,7 +112,7 @@ pub(super) fn answer(w: &mut Workspace, ask: &Ask, window: &mut Window, cx: &mut
             ed.update(cx, |ed, cx| ed.set_cat_pinned(show, cx));
         },
         Command::Delete => w.request_delete(id, true, window, cx),
-        Command::Settings(_) | Command::CollapseAll => unreachable!(),
+        Command::Settings(_) | Command::CollapseAll | Command::QuickNote => unreachable!(),
     }
 }
 
@@ -162,6 +175,16 @@ fn setting_items() -> impl Iterator<Item = Item> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn palette_finds_quick_note_without_a_document() {
+        let mut p = Palette { items: vec![quick_note_item()], ..Default::default() };
+        p.items.extend(setting_items());
+        for query in ["quick", "quick note", "new note", "note window", "quicknote"] {
+            assert_eq!(p.items[p.matches(query)[0]].command, Command::QuickNote, "{query}");
+        }
+        assert_eq!(p.items[p.matches("app")[0]].command, Command::Settings(NAV.iter().position(|&p| p == Some(Page::Appearance)).unwrap()));
+    }
 
     #[test]
     fn palette_finds_collapse_without_a_document() {

@@ -78,6 +78,8 @@ Run `scripts/scratch/check.sh`. In a disposable note, press ⌘Enter on a to-do,
 
 ## Command palette
 
+Run `quick note` from a document, folder page or settings view to open a quick note window (or bring forward an existing quick note when **Open existing note** is enabled). The row shows the configured **New note window** shortcut. It stays hidden when no top-level folder is open. Quiet can replace this action when its palette opens quick notes with the same reuse behavior and shortcut hint.
+
 With nested folders open, run `collapse all` from a document or folder page. Check that the footer names its top-level folder, only that folder’s descendants collapse, and the command disappears until a subfolder opens again. Quiet can replace this action when its palette offers the same scoped sidebar command.
 
 Open **View → Command palette** (⇧⌘P, configurable in Settings → Shortcuts) or start a document search with `>`. Type a command or settings page, use ↑/↓ to select, Enter to run and Esc to close. The palette offers rename, format conversion, path copying and deletion for the current document when available. `trash` opens Trash. Backspace in an empty palette or the Search documents shortcut returns to document search. The board keeps its own palette.
