@@ -105,6 +105,8 @@ Settings → About shows the Quiet base version and the first eight characters o
 
 When a trial merge of the release into reviewed Quiet main adds only package versions, [sync the version metadata](UPSTREAM.md#release-version-check) so About shows **Latest release** even after later development. Keep the alert for unverified differences. A build containing the recorded Quiet commit should show zero missing commits at that tip. `scripts/scratch/check.sh` tests later development, missing fixes, stale versions and a squash with identical files but missing history. Retire the version step when Quiet consistently publishes the same versions on main and its tags.
 
+For adjacent changes such as the v0.2.19 image relocation fix next to main's newer whiteboard writer, verify that the shared fix and newer writer both survive. `scripts/scratch/test-quiet-release.py` also rejects a distinct release-only writer.
+
 For regression checks, run `scripts/scratch/check.sh` and open About in a disposable library. Check that a matching release can show missing main commits, a newer release shows the base → latest version, and a failed lookup leaves the other results intact. **Check Now** must refresh both rows. This patch can be retired if upstream offers separate fork and upstream comparisons with a read-only release link.
 
 **Update Scratch** builds the displayed revision locally and restarts when ready. **Switch to main** does the same for a build outside main. Both run the installer from the fork’s source, so use them only while you trust that repository. The app must be running from `/Applications/Scratch.app` with the local build tools and signing identity available. The first release build can take several minutes. You can keep editing during the build.

@@ -36,15 +36,41 @@ def rewrite(path, data, old, version):
     return data
 
 
+def unchanged_release_hunks(base, release, tree, path):
+    # zdiff3 pulls shared edits out of a conflict. A remaining release side
+    # identical to the ancestor contributes nothing (e.g. v0.2.19 board saves).
+    mode = git("ls-tree", base, path)[:6]
+    if mode not in (b"100644", b"100755") or any(git("ls-tree", ref, path)[:6] != mode for ref in (tree, release)):
+        return False
+    original = git("show", f"{base}:{path}")
+    markers = rb"(?m)^(?:<<<<<<<|\|{7}|=======|>>>>>>>)"
+    if any(re.search(markers, data) for data in (original, git("show", f"{release}:{path}"))):
+        return False
+    merged = git("show", f"{tree}:{path}")
+    hunk = rb"^<<<<<<< [^\n]*\n(.*?)^\|{7} [^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n"
+
+    def resolve(match):
+        main, ancestor, tagged = match.groups()
+        return main if tagged == ancestor else match[0]
+
+    resolved, count = re.subn(hunk, resolve, merged, flags=re.M | re.S)
+    return count > 0 and resolved == original
+
+
 def verify_release(base, release, version):
     # A release branch can be older than main. Ask Git which changes it would
     # still contribute today, without changing the index or merging the tag.
-    trial = subprocess.run(["git", "merge-tree", "--write-tree", "--name-only", base, release],
+    trial = subprocess.run(["git", "-c", "merge.conflictStyle=zdiff3", "merge-tree", "--write-tree", "--name-only", "-z", base, release],
                            stdout=subprocess.PIPE, check=False)
-    if trial.returncode:
+    tree, *conflicts = trial.stdout.split(b"\0\0", 1)[0].rstrip(b"\0").decode().split("\0")
+    if trial.returncode not in (0, 1) or (trial.returncode and not conflicts):
         raise ValueError("release comparison failed or conflicted; review manually")
-    tree = trial.stdout.splitlines()[0].decode()
     delta = set(git("diff", "--no-renames", "--name-only", "-z", base, tree).decode().split("\0")) - {""}
+    for path in conflicts:
+        if path in PATHS or path not in delta or not unchanged_release_hunks(base, release, tree, path):
+            raise ValueError(f"{path}: unresolved release conflict; review manually")
+        print(f"{path}: kept main; release conflict hunks match their ancestor")
+        delta.remove(path)
     old = version_of(base)
     if tuple(map(int, old.split("."))) > tuple(map(int, version.split("."))):
         raise ValueError("release is older than Quiet main")
