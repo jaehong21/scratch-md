@@ -71,6 +71,8 @@ Run `scripts/scratch/check.sh`. In a disposable note, press ⌘Enter on a to-do,
 
 ## Command palette
 
+Document search and the command palette share a query field. With Scratch running, switch from light to dark and back. Type in both dialogs after each switch and check that the query follows the current text color and the placeholder stays muted. Drop the local refresh in `src/app/settings.rs` when Quiet handles theme changes for this field ([#1015](https://github.com/s1dashu/quiet-md/issues/1015)).
+
 Open **View → Command palette** (⇧⌘P, configurable in Settings → Shortcuts) or start a document search with `>`. Type a command or settings page, use ↑/↓ to select, Enter to run and Esc to close. Backspace in an empty palette or the Search documents shortcut returns to document search. The board keeps its own palette.
 
 - **Document**: rename, duplicate, convert between Quiet Document and Markdown, copy path / relative path / Markdown, reveal in Finder, pin / unpin, lock / unlock, open in new window, show / hide table of contents (when headings exist and outline is enabled), show / hide references, switch page width (Standard / Wide / Full), export PDF / Markdown, print and delete (always asking for confirmation). Locked documents hide destructive or edit actions.
