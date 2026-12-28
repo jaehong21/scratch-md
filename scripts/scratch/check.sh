@@ -34,6 +34,13 @@ revision=$(plutil -extract ScratchRevision raw "$app/Contents/Info.plist")
 [[ "${revision%-dirty}" == "$(git rev-parse HEAD)" ]]
 [[ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" == com.jaehong21.scratch ]]
 [[ "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist")" == scratchmd ]]
+python3 - "$app/Contents/Info.plist" <<'PYTHON'
+import plistlib, sys
+with open(sys.argv[1], 'rb') as f:
+    types = plistlib.load(f)['CFBundleDocumentTypes']
+assert any('com.adobe.pdf' in t.get('LSItemContentTypes', []) for t in types)
+assert all(t['LSHandlerRank'] == 'Alternate' for t in types)
+PYTHON
 [[ "$("$cli" telemetry status)" == "usage counting: off (Scratch)" ]]
 "$cli" new Smoke --kind md --md 'Scratch smoke test'
 "$cli" read Smoke | grep -F 'Scratch smoke test'

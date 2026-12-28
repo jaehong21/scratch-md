@@ -57,6 +57,8 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 python3 - "$contents/Info.plist" "$id" "$version" "$SCRATCH_REVISION" <<'PY'
 import plistlib, sys
 path, identifier, version, revision = sys.argv[1:]
+with open('packaging/macos/file-types.xml', 'rb') as types:
+    file_types = plistlib.loads(b'<plist version="1.0"><dict>' + types.read() + b'</dict></plist>')
 with open(path, 'wb') as f:
     plistlib.dump(dict(
         ScratchRevision=revision, CFBundleName='Scratch', CFBundleDisplayName='Scratch', CFBundleIdentifier=identifier,
@@ -64,9 +66,7 @@ with open(path, 'wb') as f:
         CFBundleVersion=version, CFBundleShortVersionString=version, LSMinimumSystemVersion='13.0',
         NSHighResolutionCapable=True, NSDocumentsFolderUsageDescription='Scratch saves notes in Documents/Scratch.',
         CFBundleURLTypes=[dict(CFBundleURLName=identifier+'.open', CFBundleURLSchemes=['scratchmd'])],
-        CFBundleDocumentTypes=[dict(CFBundleTypeName=name, CFBundleTypeRole='Editor',
-            LSHandlerRank='Alternate', LSItemContentTypes=[uti]) for name, uti in
-            [('Markdown', 'net.daringfireball.markdown'), ('Folder', 'public.folder')]],
+        **file_types,
     ), f)
 PY
 plutil -lint "$contents/Info.plist"

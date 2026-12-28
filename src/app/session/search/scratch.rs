@@ -55,7 +55,7 @@ fn document_commands(w: &Workspace, cx: &App) -> Palette {
         && let Some(id) = &w.current
         && let Some(e) = w.entries.iter().find(|e| e.id == *id && !e.meta.attachment() && e.meta.folder.is_none()) {
         let writable = !e.meta.local() && !w.current_locked();
-        let convertible = writable && e.meta.kind.is_doc() && !e.meta.html() && w.row_of(id) == *id;
+        let convertible = writable && e.meta.kind.is_doc() && !e.meta.html() && !e.meta.raw() && w.row_of(id) == *id;
         p.target = Some(id.clone());
         p.title = display_title(&e.title);
         p.items = document_items(writable, convertible.then_some(e.meta.markdown));
