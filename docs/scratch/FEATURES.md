@@ -71,17 +71,16 @@ Run `scripts/scratch/check.sh`. In a disposable note, press ⌘Enter on a to-do,
 
 ## Command palette
 
-Run `quick note` from a document, folder page or settings view to open a quick note window (or bring forward an existing quick note when **Open existing note** is enabled). The row shows the configured **New note window** shortcut. It stays hidden when no top-level folder is open. Quiet can replace this action when its palette opens quick notes with the same reuse behavior and shortcut hint.
+Open **View → Command palette** (⇧⌘P, configurable in Settings → Shortcuts) or start a document search with `>`. Type a command or settings page, use ↑/↓ to select, Enter to run and Esc to close. Backspace in an empty palette or the Search documents shortcut returns to document search. The board keeps its own palette.
 
-With nested folders open, run `collapse all` from a document or folder page. Check that the footer names its top-level folder, only that folder’s descendants collapse, and the command disappears until a subfolder opens again. Quiet can replace this action when its palette offers the same scoped sidebar command.
+- **Document**: rename, duplicate, convert between Quiet Document and Markdown, copy path / relative path / Markdown, reveal in Finder, pin / unpin, lock / unlock, open in new window, show / hide table of contents (when headings exist and outline is enabled), show / hide references, switch page width (Standard / Wide / Full), export PDF / Markdown, print and delete (always asking for confirmation). Locked documents hide destructive or edit actions.
+- **View**: reading / edit mode, enter / exit Focus Mode, Typewriter Mode, Paragraph Focus, Vim mode, Toggle Dark Mode, show / hide sidebar, reveal in sidebar, toggle two / three columns and show shortcuts, each displaying its configured shortcut when set.
+- **File**: new note (following the configured Quick new format), new folder, new board, new database (hidden when no top-level folder is open) and Open File….
+- **Window**: quick note (with reuse behavior and configured shortcut hint), split right, split down and close other tabs (when another unpinned tab exists in the focused pane).
+- **Top-level folder**: collapse all (scoped to the active top-level folder when subfolders are open, naming the folder in the footer).
+- **Settings**: jump to any Settings page or Trash (`trash`).
 
-Open **View → Command palette** (⇧⌘P, configurable in Settings → Shortcuts) or start a document search with `>`. Type a command or settings page, use ↑/↓ to select, Enter to run and Esc to close. The palette offers rename, format conversion, path copying and deletion for the current document when available. `trash` opens Trash. Backspace in an empty palette or the Search documents shortcut returns to document search. The board keeps its own palette.
-
-Search for `pin` and run **Pin**. Check that the current note appears in the sidebar’s Pinned section. Search for `pin` again and run **Unpin** to remove it. The tab should stay in place.
-
-In a note with headings, search for `toc`, `outline` or `table of contents`. Run **Show table of contents** or **Hide table of contents** and reopen the palette. The opposite action should appear, including on locked notes. Check that neither action appears in a note without headings or with the outline disabled in Appearance.
-
-In a temporary library, rebind Search documents to ⌘P. Try ⌘P then `>rename`, edit the sidebar name and press Enter. Use ⇧⌘P to convert a Quiet document to Markdown and check that the reverse command appears. Verify that `delete` asks for confirmation even for a single note, Esc keeps the note, and `shortcuts` opens Settings → Shortcuts. Check that locked documents offer no edits. Quiet can replace this patch when its palette supports these commands, including outline visibility, the search prefix and configured keys while preserving the board shortcuts and deletion and conversion safeguards.
+In a temporary library, rebind Search documents to ⌘P. Try ⌘P then `>rename`, edit the sidebar name and press Enter. Use ⇧⌘P to test document actions (`duplicate`, `finder`, `lock`, `page width`, `references`, `export pdf`, `print`, `pin`, `toc`, format conversion and `delete` confirmation), view toggles (`dark mode`, `vim`, `focus mode`, `reading mode`, `sidebar`), creation (`new note`, `new folder`, `new board`, `new database`, `open file`), window/tab actions (`quick note`, `split right`, `split down`, `close other tabs`), `collapse all` and `shortcuts`. Check that locked documents offer no edits and that incompatible commands stay hidden. Quiet can replace this patch when its palette supports these commands, search prefix, configured shortcut hints and safeguards.
 
 ## Reusing quick notes
 

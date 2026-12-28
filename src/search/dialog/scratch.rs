@@ -2,10 +2,63 @@
 use super::*;
 use crate::design::{self, Kbd, KbdGroup, MenuItem, MenuLabel};
 use crate::l10n::tr;
+use crate::store::PageWidth;
 use fdl_core::board::fuzzy::{fuzzy_match, palette_query};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Command { Rename, Convert(bool), CopyPath, Pin(bool), Catalogue(bool), Delete, CollapseAll, QuickNote, Settings(usize) }
+pub(crate) enum Command {
+    Rename,
+    Duplicate,
+    Convert(bool),
+    CopyPath,
+    CopyRelativePath,
+    CopyMarkdown,
+    RevealInFinder,
+    Pin(bool),
+    Lock(bool),
+    OpenInNewWindow,
+    Catalogue(bool),
+    Refs(bool),
+    PageWidth(PageWidth),
+    ExportPdf,
+    ExportMarkdown,
+    Print,
+    Delete,
+    ReadMode(bool),
+    FocusMode(bool),
+    ToggleTypewriter,
+    ToggleParagraphFocus,
+    ToggleVim,
+    ToggleDarkMode,
+    ToggleSidebar,
+    RevealInSidebar,
+    ToggleLayout,
+    ToggleShortcuts,
+    NewNote,
+    NewFolder,
+    NewBoard,
+    NewTable,
+    OpenFile,
+    CollapseAll,
+    QuickNote,
+    SplitRight,
+    SplitDown,
+    CloseOtherTabs,
+    Settings(usize),
+}
+
+impl Command {
+    fn is_document(self) -> bool {
+        matches!(
+            self,
+            Self::Rename | Self::Duplicate | Self::Convert(_) | Self::CopyPath
+                | Self::CopyRelativePath | Self::CopyMarkdown | Self::RevealInFinder
+                | Self::Pin(_) | Self::Lock(_) | Self::OpenInNewWindow
+                | Self::Catalogue(_) | Self::Refs(_) | Self::PageWidth(_)
+                | Self::ExportPdf | Self::ExportMarkdown | Self::Print | Self::Delete
+        )
+    }
+}
 
 pub(crate) enum Ask {
     Open(String),
@@ -22,13 +75,17 @@ pub(crate) struct Item {
 
 impl Item {
     fn settings(&self) -> bool { matches!(self.command, Command::Settings(_)) }
-    fn global(&self) -> bool { matches!(self.command, Command::QuickNote | Command::Settings(_)) }
+    fn global(&self) -> bool { !self.command.is_document() && self.command != Command::CollapseAll }
 
     fn group(&self) -> [&'static str; 2] {
         match self.command {
             Command::Settings(_) => [tr("设置", "Settings"), "settings"],
             Command::CollapseAll => [tr("顶层文件夹", "Top-level folder"), "folder"],
-            Command::QuickNote => [tr("窗口", "Window"), "window"],
+            Command::QuickNote | Command::SplitRight | Command::SplitDown | Command::CloseOtherTabs => [tr("窗口", "Window"), "window"],
+            Command::NewNote | Command::NewFolder | Command::NewBoard | Command::NewTable | Command::OpenFile => [tr("文件", "File"), "file"],
+            Command::ReadMode(_) | Command::FocusMode(_) | Command::ToggleTypewriter | Command::ToggleParagraphFocus
+                | Command::ToggleVim | Command::ToggleDarkMode | Command::ToggleSidebar | Command::RevealInSidebar
+                | Command::ToggleLayout | Command::ToggleShortcuts => [tr("视图", "View"), "view"],
             _ => [tr("文档", "Document"), "document"],
         }
     }
@@ -44,10 +101,12 @@ pub(crate) struct Palette {
 
 impl Palette {
     fn run(&self, command: Command) -> Ask {
-        let target = match command {
-            Command::CollapseAll => self.top.as_ref().map(|(key, _)| key.clone()),
-            Command::QuickNote | Command::Settings(_) => None,
-            _ => self.target.clone(),
+        let target = if command == Command::CollapseAll {
+            self.top.as_ref().map(|(key, _)| key.clone())
+        } else if command.is_document() {
+            self.target.clone()
+        } else {
+            None
         };
         Ask::Run(command, target)
     }
@@ -157,9 +216,25 @@ impl SearchDialog {
             let command = item.command;
             let shortcut = match command {
                 Command::CopyPath => Some("workspace::CopyPath"),
+                Command::CopyRelativePath => Some("workspace::CopyRelativePath"),
+                Command::CopyMarkdown => Some("editor::CopyMarkdown"),
+                Command::ReadMode(true) => Some("workspace::ReadMode"),
+                Command::ReadMode(false) => Some("workspace::EditMode"),
+                Command::FocusMode(_) => Some("workspace::ToggleFocus"),
+                Command::ToggleTypewriter => Some("workspace::ToggleTypewriter"),
+                Command::ToggleParagraphFocus => Some("workspace::ToggleParagraphFocus"),
+                Command::ToggleVim => Some("workspace::ToggleVim"),
+                Command::ToggleDarkMode => Some("workspace::ToggleDarkMode"),
+                Command::ToggleSidebar => Some("workspace::ToggleSidebar"),
+                Command::RevealInSidebar => Some("workspace::RevealInSidebar"),
+                Command::ToggleLayout => Some("workspace::ToggleLayout"),
+                Command::ToggleShortcuts => Some("workspace::ToggleShortcuts"),
+                Command::NewNote => Some("workspace::NewDoc"),
+                Command::OpenFile => Some("workspace::OpenFile"),
                 Command::QuickNote => Some("quick_note::QuickNew"),
                 _ => None,
-            };
+            }
+            .filter(|action| !crate::shortcuts::key_of(cx, action).is_empty());
             list = list.child(MenuItem::new(("palette-command", i)).icon(item.icon).label(item.label)
                 .selected(self.sel == Some(row)).destructive(command == Command::Delete)
                 .when_some(shortcut, |d, action| d.child(keycaps(action, cx)))
