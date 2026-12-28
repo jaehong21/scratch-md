@@ -13,7 +13,7 @@ pub(super) fn read(dir: &Path, observe: &mut impl FnMut(&Path)) -> (u64, bool) {
     #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
     found.media.hash(&mut h);
     // a folder of pictures shows by its pictures (`Store::list_with`)
-    (found.dirs, found.docs, found.pending, found.pictured).hash(&mut h);
+    (found.dirs, found.docs, found.pdfs, found.pending, found.pictured).hash(&mut h);
     (h.finish(), !found.partial)
 }
 

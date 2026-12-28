@@ -38,6 +38,8 @@ pub struct RowMenu {
     pub corner: Anchor,
     /// 下载 submenu open.
     pub sub: bool,
+    /// A folder's 更多 submenu open (never with `sub`).
+    pub more: bool,
     /// The 批量操作 menu for the checked rows.
     pub batch: bool,
     /// The "…" button it hangs from (`design::hang`), by its bounds' slot; None: a right-click, at the pointer.
@@ -47,8 +49,6 @@ pub struct RowMenu {
 /// What the main pane shows: the open document, a folder's page, 回收站 or 设置.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
-    #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
-    Pdf,
     Doc,
     /// No page picked (a start, what was open went away): the default folder's page
     /// (`Workspace::default_folder`), or the empty state when no folder is open.

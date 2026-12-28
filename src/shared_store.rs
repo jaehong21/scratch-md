@@ -86,6 +86,10 @@ pub fn no_folder() -> anyhow::Error { anyhow::anyhow!("{}", crate::l10n::tr("还
 impl gpui::Global for SharedStore {}
 
 impl crate::prefs::FileFilter {
+    pub(crate) fn shows(&self, e: &Entry) -> bool {
+        !cfg!(all(feature = "scratch", not(target_family = "wasm"))) || !e.meta.raw() || self.allows(e.meta.file_name())
+    }
+
     pub(crate) fn allows(&self, name: &str) -> bool {
         if self.mode == 2 || (!self.hidden && name.starts_with('.')) || (self.mode == 1 && !fdl_core::shown::sidebar_media(name)) { return false }
         let Some(ext) = Path::new(name).extension().and_then(|s| s.to_str()) else { return true };
@@ -167,11 +171,10 @@ impl SharedStore {
     /// Each top-level folder against the disk: one whose folder is gone (no `.quiet/format.json`
     /// any more) closes and leaves the window; one gone before that is back opens again.
     /// The keys lost and found.
-    pub fn check_presence(&self) -> (Vec<String>, Vec<String>) {
+    pub fn check_presence(&self, presence: &std::collections::HashMap<PathBuf, bool>) -> (Vec<String>, Vec<String>) {
         let mut sh = self.0.borrow_mut();
-        let here = |p: &Path| p.join(fdl_core::library_paths::INTERNAL).join("format.json").fs_exists();
-        let lost: Vec<String> = sh.tops.folders.iter().filter(|r| r.store.is_some() && !here(&r.path)).map(|r| r.key.clone()).collect();
-        let back: Vec<String> = sh.tops.folders.iter().filter(|r| r.store.is_none() && here(&r.path)).map(|r| r.key.clone()).collect();
+        let lost: Vec<String> = sh.tops.folders.iter().filter(|r| r.store.is_some() && presence.get(&r.path) == Some(&false)).map(|r| r.key.clone()).collect();
+        let back: Vec<String> = sh.tops.folders.iter().filter(|r| r.store.is_none() && presence.get(&r.path) == Some(&true)).map(|r| r.key.clone()).collect();
         for k in &lost { sh.tops.lose(k, crate::l10n::tr("文件夹不在原来的位置了", "The folder is no longer where it was").to_string()); sh.entries.retain(|(e, _)| e != k); sh.entries_gen += 1; }
         for k in &back { sh.tops.retry(k); }
         let back: Vec<String> = back.into_iter().filter(|k| sh.tops.store(k).is_some()).collect();
@@ -889,9 +892,31 @@ mod tests {
 
     #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
     #[test]
+    fn scratch_native_files_respect_filters_and_have_no_media_duplicates() {
+        for (name, pdf) in [("슬라이드.PDF", true), ("lib.rs", false)] {
+            let (_dir, mut store) = nested(name, "data");
+            let entries = crate::entries::Entries::from(store.list());
+            let file = entries.iter().find(|e| e.meta.rel == name).unwrap();
+            assert_eq!((file.meta.pdf(), file.meta.code()), (pdf, !pdf));
+            let folder = entries.iter().find(|e| Some(&e.id) == file.meta.parent.as_ref()).unwrap();
+            assert_eq!(store.file_rows(folder, None), 0);
+            let mut filter = crate::prefs::FileFilter::default();
+            assert!(filter.shows(file));
+            filter.mode = 1;
+            assert_eq!(filter.shows(file), pdf);
+            filter.mode = 2;
+            assert!(!filter.shows(file));
+            filter.mode = 0;
+            filter.excluded = "pdf, RS".into();
+            assert!(!filter.shows(file));
+        }
+    }
+
+    #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
+    #[test]
     fn scratch_sidebar_media_follow_expansion_in_each_top_folder() {
         use crate::page_order::{Order, PageSort, SortDir};
-        let (_dir, mut store) = nested("슬라이드.PDF", "pdf");
+        let (_dir, mut store) = nested("슬라이드.MOV", "video");
         let entries = crate::entries::Entries::from(store.list());
         let mut sidebar = crate::sidebar_tree::Sidebar::default();
         let order = Order { field: PageSort::Title, dir: SortDir::Asc, folders_first: true };
@@ -900,7 +925,7 @@ mod tests {
         sidebar.expanded.extend(entries.iter().filter(|e| top_of_row(&e.id).is_some()).map(|e| e.id.clone()));
         let folder = entries.iter().find(|e| e.meta.rel == "inner").unwrap();
         let media = |s: &crate::sidebar_tree::Sidebar, three| rows(s, three).iter().filter(|r| crate::sidebar_tree::is_media(&r.entry.id)).map(|r| {
-            assert_eq!(r.entry.title, "슬라이드.PDF");
+            assert_eq!(r.entry.title, "슬라이드.MOV");
             assert!(!crate::sidebar_batch::Batch::default().accepts(&r.entry));
             r.entry.id.clone()
         }).collect::<Vec<_>>();

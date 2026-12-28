@@ -2,8 +2,6 @@
 //! are shown, a few at a time off the main thread in the order they are wanted, and let go when
 //! unused (`DocImages`), as gpui's own cache never does.
 
-#[cfg(all(feature = "scratch", not(target_family = "wasm")))]
-pub(crate) mod pdf;
 use gpui::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -52,6 +50,7 @@ impl DocImages {
     }
 }
 
+#[cfg(not(feature = "hotpatch"))]
 thread_local! {
     static PICTURES: std::cell::OnceCell<Entity<DocImages>> = const { std::cell::OnceCell::new() };
     /// When each window last drew a frame.
@@ -60,6 +59,19 @@ thread_local! {
     static SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(2.) };
     /// File and size behind each `picture` key.
     static KEYS: RefCell<HashMap<SharedUri, (Arc<Path>, u32)>> = RefCell::default();
+}
+/// The same, kept through a patch: a patched thread local starts empty, and with no cache behind
+/// it every picture went blank until a restart.
+#[cfg(feature = "hotpatch")]
+use kept::{FRAMES, KEYS, PICTURES, SCALE};
+#[cfg(feature = "hotpatch")]
+mod kept {
+    use super::*;
+    use crate::hotpatch::Kept;
+    pub(super) static PICTURES: Kept<std::cell::OnceCell<Entity<DocImages>>> = Kept::new("pictures::PICTURES", std::cell::OnceCell::new);
+    pub(super) static FRAMES: Kept<RefCell<HashMap<WindowId, Instant>>> = Kept::new("pictures::FRAMES", RefCell::default);
+    pub(super) static SCALE: Kept<std::cell::Cell<f32>> = Kept::new("pictures::SCALE", || std::cell::Cell::new(2.));
+    pub(super) static KEYS: Kept<RefCell<HashMap<SharedUri, (Arc<Path>, u32)>>> = Kept::new("pictures::KEYS", RefCell::default);
 }
 
 /// Decodes at a time: half the cores, 2 to 4. Each holds a row of the file
@@ -236,11 +248,6 @@ pub fn picture_ready(path: &Path, long: f32, cx: &App) -> Option<Instant> {
 /// Decodes `path` with its long edge at most `cap` pixels (0: as is), keeping a few pixels of
 /// it for `tiny`.
 pub(crate) fn decode_kept(path: &Path, cap: u32) -> Decoded {
-    #[cfg(all(feature = "scratch", not(target_family = "wasm")))]
-    if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("pdf")) {
-        return pdf::open(path).and_then(|pdf| pdf::raster(&pdf, 0, cap.clamp(384, 1024)))
-            .ok_or_else(|| ImageCacheError::Other(Arc::new(anyhow::anyhow!("PDF"))))
-    }
     if let Some(moving) = animation(path, cap) { return Ok(moving) }
     let (im, w, _) = shrunk(path, cap)?;
     if cap > 0 {

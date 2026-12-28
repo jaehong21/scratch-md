@@ -10,9 +10,8 @@ For `scratch.jaehong21.com`, use Workers Builds on `scratch-md-site` with root `
 |---|---|---|
 | [Sidebar keyboard navigation](#sidebar-keyboard-navigation) | Focus the revealed row and browse with Vim keys. | [Tree keys](../../src/app/session/tree_keys.rs) |
 | [Sidebar files](#sidebar-files) | Browse images, PDFs, video and audio alongside notes. | [File types](../../crates/core/src/shown.rs) and [sidebar rows](../../src/sidebar_tree/rows.rs) |
-| [PDF reader](#pdf-reader) | Read PDF files in a tab. | [Reader](../../src/folder_page/pdf.rs) |
+| [PDF opening](#pdf-opening) | Choose Quiet’s built-in PDF editor or the system app. | [Tab routing](../../src/app/tabs.rs) |
 | [Arrow shortcuts](#arrow-shortcuts) | Convert typed arrows independently of Smart punctuation. | [Typing tests](../../crates/core/src/editor/core.rs) and [preferences](../../src/prefs.rs) |
-| [Shortcut reset](#shortcut-reset) | Restore F6 and Shift+F6 individually. | [Shortcut tests](../../src/shortcuts.rs) |
 | [Vim clipboard](#vim-clipboard) | Share Vim's unnamed register with the system clipboard. | [Vim commands](../../crates/core/src/editor/vim_tests.rs) and [clipboard tests](../../src/editor/vim/scratch.rs) |
 | [Vim to-dos](#vim-to-dos) | Toggle the current or selected to-dos with ⌘Enter. | [Vim tests](../../crates/core/src/editor/vim_tests.rs) |
 | [Command palette](#command-palette) | Run document actions and jump to individual settings pages from the keyboard. | [Commands](../../src/app/session/search/scratch.rs) and [search dialog](../../src/search/dialog/scratch.rs) |
@@ -22,11 +21,11 @@ For `scratch.jaehong21.com`, use Workers Builds on `scratch-md-site` with root `
 
 Update the relevant entry in the same change as each Scratch feature or fix. For a new difference, add a row and describe the use case, expected behavior, regression check and when Quiet could replace the patch. For a bug fix, include the steps that used to trigger it. Use a [temporary library](README.md#test-isolation) for every check.
 
-## PDF reader
+## PDF opening
 
-Scratch opens PDF files from the sidebar, grid and list in a read-only tab. The percentage is relative to page width. Select text on one page to copy it. Find uses the PDF's text layer; Enter and Shift+Enter cycle through results. Scans without text have no searchable words. The default-app button is available even if the file is unreadable, encrypted or above the 256 MiB loading limit. General → Files and folders can route all PDF clicks to the system app.
+Scratch uses Quiet’s PDF editor, worker and first-page cards. Edits such as highlights and underlines are saved in the PDF. General → Files and folders can route PDF clicks to the system app. Scratch registers as an alternate handler for Quiet's supported types.
 
-In a disposable library open a multipage PDF with embedded fonts. Check Korean text, continuous scrolling, page controls, zoom, search, copy and switching tabs. Open the same file from both views and verify it reuses the tab. Test a truncated PDF and the external-app preference. Drop this implementation when Quiet provides a portable in-app reader with these controls.
+In a disposable library open a multipage PDF from the sidebar and grid. Verify one tab, text selection, find, zoom and reopening an annotation. The bundle self-test checks the worker and a saved underline. Check the external-app preference separately. Remove the routing override when Quiet offers the same choice and preserves the saved preference.
 
 ## Sidebar keyboard navigation
 
@@ -38,9 +37,7 @@ In a temporary library, hide the sidebar with a nested note open, press ⌘⇧B 
 
 In three columns, the middle list shows notes. Regular files stay in the left tree under expanded folders, including folders that contain only files. Toggle twice with ⌘⇧\ and verify a PDF stays visible while a Markdown note moves to the middle and back. Keep this integration until Quiet supports regular files in both layouts.
 
-PDF cards render page one with Hayro using the background picture queue and cache. Check a multipage PDF beside an image and an unreadable PDF: the filenames must remain usable even if a preview fails. Replace the renderer when upstream has cross-platform PDF cards.
-
-Scratch desktop lists regular files alongside notes in the sidebar, grid and list. Each direct child counts once, including pictures. Click or press Enter to open common documents and media with the system app. Scripts, executables and unknown types are revealed in the file manager to avoid running them. Ignored paths and managed `.assets` directories stay hidden. File rows do not participate in document editing or batch actions. Sync rules are unchanged.
+Scratch desktop lists regular files alongside notes in the sidebar, grid and list. Each direct child counts once, including pictures. PDFs, code and text use Quiet's native entries and editors. The command palette excludes them from document conversion. Other common documents and media open with the system app. Unsupported scripts, executables and unknown types are revealed in the file manager. Ignored paths and managed `.assets` directories stay hidden. Extra file rows do not participate in document editing or batch actions.
 
 Settings → General → Files and folders defaults to all files except dotfiles. Switch to notes and media or notes only, enable hidden files, or exclude extensions (comma-separated, case insensitive). `.DS_Store`, AppleDouble sidecars and hidden directories always stay out. These settings only affect browsing.
 
@@ -54,10 +51,6 @@ Settings → Editing → **Auto-convert arrows** is off by default and works ind
 
 The `auto_arrows` tests cover saved preferences, typing, code, formatting and undo. An upstream option can replace this one if it supports all three sequences independently of Smart punctuation and preserves the saved choice.
 
-## Shortcut reset
-
-In Settings → Shortcuts, clear Focus next part and Focus previous part, then click Reset on each row. F6 and Shift+F6 should return without a modifier warning. Recording a new shortcut still requires Command, Control or Option. Drop this patch when upstream restores built-in shortcuts while preserving conflict checks and the recording rules.
-
 ## Vim clipboard
 
 Previously, `yy` followed by Paste in another app left the old clipboard contents in place. In Vim mode, yanking, deleting or changing text (`y`, `yy`, `d`, `x`, `c`, including Visual selections) now replaces the system clipboard. Whole lines include a final newline. Normal-mode `p` and `P` read the current clipboard, keeping Scratch formatting and treating external text literally. Text ending in a newline goes below or above the current line. Use the regular Paste shortcut for external images or rich HTML.
@@ -66,9 +59,9 @@ Run `scripts/scratch/check.sh`. In a disposable note, yank a heading with `yy`, 
 
 ## Link clicks and Vim selections
 
-Clicking anywhere on a linked glyph opens its URL, including the right half of a one-character label such as `#`. Visual (`v`) and Visual Line (`V`) show the mouse selection toolbar. ⌘K and its link button include both endpoints and keep the selection for further formatting.
+Quiet handles link clicks, including the right half of a one-character label such as `#`, and respects the modifier preference. Scratch's Visual (`v`) and Visual Line (`V`) modes show the mouse selection toolbar. ⌘K and its link button include both endpoints and keep the selection for further formatting.
 
-Run `scripts/scratch/check.sh`. In a disposable note, click both halves of a linked `#`. Select `F-ALF` backwards with `v4h`, apply a link, and check both Fs. Repeat with a single character, `V`, and a mouse drag ending just before another character. Quiet can replace these changes when clicks follow the hit glyph and Visual selections share toolbar and link bounds with the highlight.
+Run `scripts/scratch/check.sh`. In a disposable note, click both halves of a linked `#`. Select `F-ALF` backwards with `v4h`, apply a link, and check both Fs. Repeat with a single character, `V`, and a mouse drag ending just before another character. Quiet can replace these changes when Visual selections share toolbar and link bounds with the highlight.
 
 ## Vim to-dos
 
@@ -122,6 +115,8 @@ A temporary shallow clone leaves developer branches and edits alone. If main mov
 The Scratch checks exercise an isolated Git history, failed fetches, the install location guard and signed revision metadata. Quiet’s release updater could replace this path only if it supported local builds of the fork by commit.
 
 ## Fork contracts
+
+`scratch skill --compact` uses the same command names as `scratch help`. Keep the full guide identical to Quiet’s reference. `compact_skill_tracks_search_and_section_syntax` covers the summaries; drop the adaptation when Quiet generates them using the active product name.
 
 | Surface | Scratch behavior to preserve |
 |---|---|
