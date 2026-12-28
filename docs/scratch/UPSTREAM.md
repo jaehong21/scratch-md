@@ -38,6 +38,8 @@ Pick a reviewed main SHA. Check exactly which upstream jobs passed for it. Push 
 
 ## Release version check
 
+Use Git 2.38+ for `merge-tree --write-tree`. The helper checks what a trial merge of the stable tag into reviewed Quiet main would add. Later work on main stays intact. Conflicts, file mode changes or changes beyond the seven expected version fields block publication. The patch is built from Scratch's index because its prior stable version may differ from Quiet main's.
+
 Even after `Already integrated.`, check `gh release view -R s1dashu/quiet-md --json tagName`. If the stable version is newer than Scratch, run `python3 scripts/scratch/quiet-release.py <reviewed-main-sha> <tag>` from the repo root. It fetches the tag without creating a local tag and checks for exact version-only changes to the three manifests, lockfile and Windows installer. For example, `cca42574 v0.2.17` passes; `36fbe1d9 v0.2.17` must fail because it lacks a Markdown fix. If validation fails, leave the release alert intact and review the differences separately.
 
 After resolving the main merge, repeat the command with `--apply` and inspect the staged changes before testing. If only the version changed, create `sync/quiet-version-<version>` from `origin/main` in a clean isolated checkout and use the same command with `--apply`. Use a regular `chore: align Quiet release version <version>` commit for this metadata-only PR. Never merge the release branch. If the patch does not apply cleanly, stop for review. Skip this step when Scratch already carries the version.
@@ -84,6 +86,10 @@ Even after a clean merge, review storage migrations, network calls, new state pa
 Run `scripts/scratch/check.sh` and the applicable [upstream checks](QUIET.md) with a temporary library. Repeat any baseline check with the same inputs in a fresh temporary directory. Investigate unexpected changes in the output even if the build passes. Review affected entries in [Scratch features and fixes](FEATURES.md), run any manual checks they describe and update the entries for patches replaced by Quiet. If you find a regression, add a test that catches it before the next sync. [Forca's postmortem](https://whitepapers.exowatt.com/papers/forca) shows how an untested feature disappeared during a merge.
 
 ## Land and install
+
+`--start` stages the reviewed SHA in `scripts/scratch/quiet-main.txt`, including during conflict resolution. Check that it matches `MERGE_HEAD`. Before pushing run `python3 scripts/scratch/quiet-release.py <reviewed-main-sha> <tag> --verify HEAD`. Repeat with `--verify origin/main` after landing, using the same SHA and tag. Expect the verified version and zero behind the reviewed SHA. Put **Create a merge commit** in the PR title and first line.
+
+If the recorded SHA is missing from main history, stop. Check the previous PR's merge method. For a confirmed squash, require identical trees and first parents on the original merge and squash, the reviewed Quiet SHA as the original second parent and the squash in Scratch main history. Only with explicit approval, restore that exact parent on a separate branch with `git merge --no-ff --no-commit -s ours <original-second-parent>` and verify `git write-tree` equals `HEAD^{tree}` before further edits. Never use this to skip new upstream changes.
 
 1. Once authorized, commit the pending merge with a conventional message such as `chore: merge Quiet main 9f82e17e`. Verify `git merge-base --is-ancestor <reviewed-main-sha> HEAD`.
 2. Push the sync branch to origin and target **jaehong21/scratch-md:main**. Record both SHAs, conflicts, dropped patches, test results and any migrations in the PR. Use **Create a merge commit** for sync PRs. Squash and rebase lose the parent relationship. Feature PRs may be squashed.

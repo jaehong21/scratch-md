@@ -12,6 +12,15 @@ mkdir "$QUIET_MD_HOME"
 cmp AGENTS.md CLAUDE.md
 git diff --check
 git diff --cached --check
+python3 -B scripts/scratch/test-quiet-release.py
+recorded=$(cat scripts/scratch/quiet-main.txt)
+[[ "$recorded" =~ ^[0-9a-f]{40}$ ]]
+if ! git merge-base --is-ancestor "$recorded" HEAD; then
+  [[ "$(git rev-parse -q --verify MERGE_HEAD)" == "$recorded" ]] || {
+    echo "Missing recorded Quiet history: $recorded (check for a squashed sync)." >&2
+    exit 1
+  }
+fi
 # Scope missing translations to fork files so an upstream sync can carry unfinished Quiet strings.
 python3 -B - <<'PYTHON'
 from tools.l10n import keys
@@ -32,6 +41,7 @@ app="$PWD/dist/Scratch.app"
 cli="$app/Contents/MacOS/scratch"
 revision=$(plutil -extract ScratchRevision raw "$app/Contents/Info.plist")
 [[ "${revision%-dirty}" == "$(git rev-parse HEAD)" ]]
+[[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$("$cli" --version | awk '{print $2}')" ]]
 [[ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" == com.jaehong21.scratch ]]
 [[ "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist")" == scratchmd ]]
 python3 - "$app/Contents/Info.plist" <<'PYTHON'
