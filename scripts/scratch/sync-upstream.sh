@@ -29,6 +29,12 @@ common=$(git merge-base "$base" "$target")
 echo "origin/main $base"
 echo "Quiet       $target"
 echo "Last common $common"
+marker=scripts/scratch/quiet-main.txt
+recorded=$(git show "$base:$marker") || { echo "Missing Quiet history marker on origin/main." >&2; exit 1; }
+if [[ ! "$recorded" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$recorded" "$base" || ! git merge-base --is-ancestor "$recorded" upstream/main; then
+  echo "Invalid Quiet ancestry ($recorded). Check for a squashed sync or rewritten upstream before merging again." >&2
+  exit 1
+fi
 if [[ "$common" == "$target" ]]; then echo "Already integrated."; exit 0; fi
 echo "$(git rev-list --count "$base..$target") incoming commits"
 git diff --shortstat "$common" "$target"
@@ -45,9 +51,18 @@ if git show-ref --verify --quiet refs/heads/main && [[ "$(git rev-parse main)" !
 fi
 branch="sync/quiet-$(date +%F)-${target:0:8}"
 git switch -c "$branch" --no-track "$base"
-git merge --no-ff --no-commit "$target" || {
+result=0
+git merge --no-ff --no-commit "$target" || result=$?
+if [[ "$(git rev-parse -q --verify MERGE_HEAD)" == "$target" ]] && git diff --quiet HEAD -- "$marker"; then
+  echo "$target" > "$marker"
+  git add -- "$marker"
+else
+  echo "Check MERGE_HEAD and the Quiet history marker before continuing." >&2
+  exit 1
+fi
+if [[ $result != 0 ]]; then
   git diff --name-only --diff-filter=U
   echo "Merge stopped. See docs/scratch/UPSTREAM.md." >&2
   exit 1
-}
+fi
 echo "Review the staged merge, run scripts/scratch/check.sh and follow docs/scratch/UPSTREAM.md."
