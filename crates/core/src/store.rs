@@ -2453,7 +2453,7 @@ impl Store {
         // 评论, kept beside it (comments.md 3).
         self.read_comments(id, &mut doc);
         // A library file's `![](pics/a.png)` is beside it, as anywhere else.
-        if self.base(id).is_none() && let Some(dir) = self.path(id).parent() { crate::markdown::resolve_present(&mut doc.blocks, dir); }
+        if self.base(id).is_none() && let Some(dir) = self.path(id).parent() { crate::markdown::resolve_page_images(&mut doc.blocks, dir, Some(&self.top_dir)); }
         // Obsidian's `![[picture.png]]` shows as the picture; the file keeps saying `![[…]]`.
         if text.contains("![[") && let Some((dir, vault)) = self.wiki_dirs(id) { crate::markdown::wiki_images(&mut doc.blocks, &dir, Some(&vault)); }
         // …and `![[page]]` as the page, editable in place (#831).
@@ -2531,7 +2531,7 @@ impl Store {
         let (doc, disk, top, file, slot, id) = (doc.clone(), disk.to_string(), self.top_dir.clone(), self.path(id), self.reads_as.clone(), id.to_string());
         Some(move || {
             let mention = |to: &str| mentions.get(to).cloned();
-            let (text, files) = markdown_text(&doc, Some(&disk), &MdWrite { top: &top, file: &file, base: None, name: None, copied: copied.as_ref(), mentions: Some(&mention) });
+            let (text, files) = markdown_text(&doc, Some(&disk), &MdWrite { relocating: false, top: &top, file: &file, base: None, name: None, copied: copied.as_ref(), mentions: Some(&mention) });
             // (pictures to copy beside it: the window's save does that)
             if !files.is_empty() { return }
             let r = ReadsAs { disk: text_hash(&disk), text: std::sync::Arc::new(text), links, mentions, copied };
@@ -2586,6 +2586,7 @@ impl Store {
         let here = |src: &str| -> Option<(PathBuf, bool)> {
             if src.is_empty() || src.contains("://") || src.starts_with("data:") { return None }
             if !crate::paths::is_absolute_anywhere(src) {
+                if assets_only && crate::library_paths::page_asset_suffix(src).is_some() { return None }
                 // As `image_path_in` has read them: a folder in it, no scheme.
                 if !(src.contains(['/', '\\']) && !src.contains(':')) { return None }
                 let at: Vec<PathBuf> = tops().iter().map(|t| crate::paths::resolve(src, t)).collect();
@@ -2661,6 +2662,7 @@ impl MarkdownMeta {
 /// `SaveJob` on another thread): its file, the folder of a 本机文件 and its name, the copies
 /// already made beside it, and where the pages it mentions are.
 pub(super) struct MdWrite<'a> {
+    pub relocating: bool,
     pub top: &'a Path,
     pub file: &'a Path,
     pub base: Option<&'a Path>,
@@ -2681,7 +2683,7 @@ pub(super) fn markdown_text(doc: &Document, disk: Option<&str>, w: &MdWrite) -> 
     // A file in an Obsidian vault (in this library) puts new attachments where the vault does (#513).
     let attach = dir.and_then(|d| d.ancestors().find(|v| v.starts_with(w.top) && v.join(".obsidian").fs_is_dir())).map(crate::markdown::Attach::of);
     let out = crate::markdown::write_file_with(doc, &front, &crate::markdown::Options {
-        library_dir: Some(w.top), base: w.base, name: w.name, copied: w.copied, original: disk,
+        library_dir: Some(w.top), relocating: w.relocating, base: w.base, name: w.name, copied: w.copied, original: disk,
         wiki: wiki.as_ref().map(|(d, v)| (d.as_path(), Some(v.as_path()))), dir, mentions: w.mentions, attach: attach.as_ref(), tables: Some(crate::table::block_markdown), ..Default::default()
     });
     let bom = if disk.is_some_and(|d| d.starts_with('\u{feff}')) { "\u{feff}" } else { "" };
@@ -2696,6 +2698,10 @@ impl Store {
     /// `serialize_doc`, and the library files a 本机文件 needs copied beside
     /// it: (source, path relative to its folder).
     fn serialize_with_copies(&self, id: &str, doc: &Document, disk: Option<&str>) -> (String, Vec<(PathBuf, String)>) {
+        self.serialize_at(id, doc, disk, false)
+    }
+
+    fn serialize_at(&self, id: &str, doc: &Document, disk: Option<&str>, relocating: bool) -> (String, Vec<(PathBuf, String)>) {
         if self.kind(id) == DocKind::Board {
             // A 本机文件's pictures go inside it: a path into this library means nothing where it is.
             // One the file has already goes back as it has it; a new one is in this library's `.assets` or the active one's.
@@ -2730,7 +2736,7 @@ impl Store {
             .map(|m| format!("{}{}", crate::paths::relative(&from, &m.rel), if m.folder.is_some() { "/" } else { "" }));
         let mentions: Option<&dyn Fn(&str) -> Option<String>> = (base.is_none() && !self.flat).then_some(&mention);
         let file = self.path(id);
-        markdown_text(doc, disk, &MdWrite { top: &self.top_dir, file: &file, base: base.as_deref(), name: name.as_deref(), copied: copied.get(id), mentions })
+        markdown_text(doc, disk, &MdWrite { relocating, top: &self.top_dir, file: &file, base: base.as_deref(), name: name.as_deref(), copied: copied.get(id), mentions })
     }
     /// Take the library's write lock and adopt what other copies wrote since
     /// this one last looked. Every change is written through, so memory holds
@@ -3148,7 +3154,7 @@ impl Store {
             });
             let mentioned = !markdown && doc.doc_links().iter().any(|l| self.index.get(&l.target).is_some_and(|t| crate::paths::relative(&was, was_at.get(&l.target).unwrap_or(&t.rel)) != crate::paths::relative(&dir, &t.rel)));
             if !relinked && !resourced && !mentioned { continue; }
-            let out = self.serialize_doc(&k, &doc, markdown.then_some(text.as_str()));
+            let out = self.serialize_at(&k, &doc, markdown.then_some(text.as_str()), was != dir).0;
             if out == text { continue; }
             self.keep_version(&k, &text, true, false);
             kept = true;
@@ -12004,6 +12010,32 @@ mod tests {
         crate::vfs::write(s.trash_path(&id), b"not even xml").unwrap();
         // Read, it would not parse either: what shows comes from the index.
         assert_eq!(s.list_trash()[0].id, id);
+    }
+
+    #[test]
+    fn regression_asset_depth_after_moving_markdown() {
+        use crate::vfs;
+        let lib = Lib::new("asset-depth");
+        let mut store = lib.open();
+        let dir = lib.0.join("Projects/Archive");
+        vfs::create_dir_all(&dir).unwrap();
+        let assets = lib.0.join(".assets");
+        vfs::create_dir_all(assets.join("charts")).unwrap();
+        let image = assets.join("charts").join("plot.png");
+        vfs::write(&image, b"plot").unwrap();
+        let file = dir.join("Report.md");
+        let source = "![](../.assets/charts/plot.png)\n";
+        vfs::write(&file, source).unwrap();
+        let id = store.list().into_iter().find(|e| e.meta.rel == "Projects/Archive/Report.md").unwrap().id;
+        let page = store.load_for_edit(&id, false).unwrap();
+        assert_eq!(page.asset_sources(), [image.to_string_lossy()]);
+        assert_eq!(store.serialize_doc(&id, &page, Some(source)), source);
+        let near = lib.0.join("Projects").join(".assets").join("charts").join("plot.png");
+        vfs::create_dir_all(near.parent().unwrap()).unwrap();
+        vfs::write(&near, b"near").unwrap();
+        let preview = store.finish_preview(&id, store.preview_load(&id).unwrap().run().unwrap()).unwrap();
+        assert_eq!(preview.asset_sources(), [near.to_string_lossy()]);
+        assert_eq!(vfs::read_to_string(file).unwrap(), source);
     }
 
     /// v0.1.14's `image_path_in` (before docs/FORMAT.md's rule, without its

@@ -90,6 +90,26 @@ class Release(unittest.TestCase):
         squash = self.git("commit-tree", "HEAD^{tree}", "-p", self.base, "-m", "same tree, lost history")
         self.run_helper(self.main, "--verify", squash, error="missing Quiet history")
 
+    def test_adjacent_main_edit_and_shared_release_insertion(self):
+        self.git("switch", "-qc", "ancestor", self.base)
+        path = self.root / "board"
+        path.write_text("save\nend\n")
+        ancestor = self.commit("old board writer")
+        self.versions("0.2.18")
+        path.write_text("relocate\nsave\nend\n")
+        self.commit("release adds relocation")
+        self.git("tag", "-f", "v0.2.18")
+        self.git("switch", "-qc", "next", ancestor)
+        path.write_text("relocate\nsave with inline images\nend\n")
+        main = self.commit("same relocation plus newer writer")
+        self.git("update-ref", "refs/remotes/upstream/main", main)
+        self.run_helper(main)
+        self.git("switch", "-q", "--detach", "v0.2.18")
+        path.write_text("relocate\nsave differently\nend\n")
+        self.commit("release-only writer")
+        self.git("tag", "-f", "v0.2.18")
+        self.run_helper(main, error="unresolved release conflict")
+
     def test_unexpected_manifest_and_dirty_file(self):
         self.git("switch", "-qc", "sync/quiet-test")
         with (self.root / "Cargo.toml").open("a") as f:

@@ -38,7 +38,7 @@ Pick a reviewed main SHA. Check exactly which upstream jobs passed for it. Push 
 
 ## Release version check
 
-Use Git 2.38+ for `merge-tree --write-tree`. The helper checks what a trial merge of the stable tag into reviewed Quiet main would add. Later work on main stays intact. Conflicts, file mode changes or changes beyond the seven expected version fields block publication. The patch is built from Scratch's index because its prior stable version may differ from Quiet main's.
+Use Git 2.38+ for `merge-tree --write-tree`. The helper checks what a trial merge of the stable tag into reviewed Quiet main would add. For adjacent edits it keeps main only when each remaining `zdiff3` release hunk matches its ancestor and the resolved file matches main byte for byte. Other conflicts require review and resolution before publication. File mode changes and changes beyond the seven expected version fields block the version bump. The patch is built from Scratch's index because its prior stable version may differ from Quiet main's.
 
 Even after `Already integrated.`, check `gh release view -R s1dashu/quiet-md --json tagName`. If the stable version is newer than Scratch, run `python3 scripts/scratch/quiet-release.py <reviewed-main-sha> <tag>` from the repo root. It fetches the tag without creating a local tag and checks for exact version-only changes to the three manifests, lockfile and Windows installer. For example, `cca42574 v0.2.17` passes; `36fbe1d9 v0.2.17` must fail because it lacks a Markdown fix. If validation fails, leave the release alert intact and review the differences separately.
 
@@ -84,6 +84,8 @@ git diff --cached MERGE_HEAD -- crates/core/src/app_url.rs
 Even after a clean merge, review storage migrations, network calls, new state paths, updater entry points, Keychain services, dependencies, signing scripts and workflows. Keep the root Scratch README notice. When upstream changes its agent rules, review them into [QUIET.md](QUIET.md) and keep our short root files identical.
 
 Run `scripts/scratch/check.sh` and the applicable [upstream checks](QUIET.md) with a temporary library. Repeat any baseline check with the same inputs in a fresh temporary directory. Investigate unexpected changes in the output even if the build passes. Review affected entries in [Scratch features and fixes](FEATURES.md), run any manual checks they describe and update the entries for patches replaced by Quiet. If you find a regression, add a test that catches it before the next sync. [Forca's postmortem](https://whitepapers.exowatt.com/papers/forca) shows how an untested feature disappeared during a merge.
+
+Use local checks as the PR gate. Resolve failures and rerun the affected checks before pushing. Record the results in the PR and leave Scratch GitHub Actions disabled.
 
 ## Land and install
 
