@@ -1,6 +1,7 @@
 """Verify a stable Quiet release against a reviewed main commit before syncing versions."""
 import argparse
 import difflib
+import hashlib
 import re
 import subprocess
 
@@ -36,7 +37,19 @@ def rewrite(path, data, old, version):
     return data
 
 
-def unchanged_release_hunks(base, release, tree, path):
+# Only these exact (main, ancestor, release) hunks were reviewed at 2ee19b33.
+# Both release fixes were already verified on c0f13946. New edits require review.
+REVIEWED_HUNKS = {
+    "8753aa690660df4ea9fb6bc6791c5766852429c1": {
+        # Mixed LF/CRLF preservation now handles lone CR as well.
+        "crates/core/src/markdown.rs": "208a25b0c1353ad19ff08876295a1dac0f68a2f27f77c8bb461aee011848ba05",
+        # Source-preserving import moved the old writer; main adds table widths there.
+        "crates/core/src/store.rs": "1075b41e64eabdee6852cf007839c9c90cb4f8d23e75fe8f9c103b5199caacbb",
+    }
+}
+
+
+def verified_release_hunks(base, release, tree, path):
     # zdiff3 pulls shared edits out of a conflict. A remaining release side
     # identical to the ancestor contributes nothing (e.g. v0.2.19 board saves).
     mode = git("ls-tree", base, path)[:6]
@@ -51,7 +64,10 @@ def unchanged_release_hunks(base, release, tree, path):
 
     def resolve(match):
         main, ancestor, tagged = match.groups()
-        return main if tagged == ancestor else match[0]
+        if tagged == ancestor:
+            return main
+        digest = hashlib.sha256(b"\0".join(match.groups())).hexdigest()
+        return main if digest == REVIEWED_HUNKS.get(release, {}).get(path) else match[0]
 
     resolved, count = re.subn(hunk, resolve, merged, flags=re.M | re.S)
     return count > 0 and resolved == original
@@ -67,9 +83,9 @@ def verify_release(base, release, version):
         raise ValueError("release comparison failed or conflicted; review manually")
     delta = set(git("diff", "--no-renames", "--name-only", "-z", base, tree).decode().split("\0")) - {""}
     for path in conflicts:
-        if path in PATHS or path not in delta or not unchanged_release_hunks(base, release, tree, path):
+        if path in PATHS or path not in delta or not verified_release_hunks(base, release, tree, path):
             raise ValueError(f"{path}: unresolved release conflict; review manually")
-        print(f"{path}: kept main; release conflict hunks match their ancestor")
+        print(f"{path}: kept main; all release conflict hunks verified")
         delta.remove(path)
     old = version_of(base)
     if tuple(map(int, old.split("."))) > tuple(map(int, version.split("."))):

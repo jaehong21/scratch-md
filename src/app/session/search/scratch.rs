@@ -331,12 +331,12 @@ pub(super) fn answer(w: &mut Workspace, ask: &Ask, window: &mut Window, cx: &mut
         Command::Refs(show) => w.ask_refs(show, cx),
         Command::PageWidth(width) => w.set_page_width(width, cx),
         Command::ExportPdf => {
-            let d = w.page_now(id, cx);
+            let d = w.print_page_now(id, cx);
             crate::export::pdf(d, window, cx);
         }
         Command::ExportMarkdown => w.open_export_md(id, window, cx),
         Command::Print => {
-            let d = w.page_now(id, cx);
+            let d = w.print_page_now(id, cx);
             crate::export::print(d, window, cx);
         }
         Command::Delete => w.request_delete(id, true, window, cx),

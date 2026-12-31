@@ -71,7 +71,9 @@ Run `scripts/scratch/check.sh`. In a disposable note, press ⌘Enter on a to-do,
 
 ## Command palette
 
-Document search and the command palette share a query field. With Scratch running, switch from light to dark and back. Type in both dialogs after each switch and check that the query follows the current text color and the placeholder stays muted. Drop the local refresh in `src/app/settings.rs` when Quiet handles theme changes for this field ([#1015](https://github.com/s1dashu/quiet-md/issues/1015)).
+Quiet now refreshes the shared query field on theme changes ([#1015](https://github.com/s1dashu/quiet-md/issues/1015)), replacing the local refresh. Run `tools/harness/issue_search_appearance.py` and check the command palette after switching between light and dark. The query follows the current text color and the placeholder stays muted.
+
+The palette's Print and Export PDF commands use Quiet's `print_page_now` just like the page menu. Compare output for a note with relative image paths in a disposable library. Retire these handlers when Quiet provides equivalent palette commands.
 
 Open **View → Command palette** (⇧⌘P, configurable in Settings → Shortcuts) or start a document search with `>`. Type a command or settings page, use ↑/↓ to select, Enter to run and Esc to close. Backspace in an empty palette or the Search documents shortcut returns to document search. The board keeps its own palette.
 
@@ -109,6 +111,8 @@ When a trial merge of the release into reviewed Quiet main adds only package ver
 
 For adjacent changes such as the v0.2.19 image relocation fix next to main's newer whiteboard writer, verify that the shared fix and newer writer both survive. `scripts/scratch/test-quiet-release.py` also rejects a distinct release-only writer.
 
+For v0.2.19 the reviewed Markdown and store conflicts preserve mixed line endings and source imports alongside lone CR support and copied table widths. The offline tests reject changes to a reviewed hunk or tag. Remove these exceptions once the release no longer needs verification.
+
 For regression checks, run `scripts/scratch/check.sh` and open About in a disposable library. Check that a matching release can show missing main commits, a newer release shows the base → latest version, and a failed lookup leaves the other results intact. **Check Now** must refresh both rows. This patch can be retired if upstream offers separate fork and upstream comparisons with a read-only release link.
 
 **Update Scratch** builds the displayed revision locally and restarts when ready. **Switch to main** does the same for a build outside main. Both run the installer from the fork’s source, so use them only while you trust that repository. The app must be running from `/Applications/Scratch.app` with the local build tools and signing identity available. The first release build can take several minutes. You can keep editing during the build.
@@ -118,6 +122,8 @@ A temporary shallow clone leaves developer branches and edits alone. If main mov
 The Scratch checks exercise an isolated Git history, failed fetches, the install location guard and signed revision metadata. Quiet’s release updater could replace this path only if it supported local builds of the fork by commit.
 
 ## Fork contracts
+
+About links to Scratch and omits Quiet's GitHub Star action, including its update-card prompt. Check both surfaces in a disposable library. Scratch suppresses even the one-time switch-off counts (`scratch_blocks_both_regular_and_switch_off_reports`). Replace these guards when Quiet supports configuring the repository and disabling all reporting and Star prompts.
 
 `scratch skill --compact` uses the same command names as `scratch help`. Keep the full guide identical to Quiet’s reference. `compact_skill_tracks_search_and_section_syntax` covers the summaries; drop the adaptation when Quiet generates them using the active product name.
 
