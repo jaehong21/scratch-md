@@ -11,7 +11,7 @@ use crate::ui::{TitleBarExt, TipExt};
 use crate::input::TextFieldEvent;
 use gpui::{prelude::FluentBuilder, *};
 use crate::prefs::{page_width_of, title_mode_of};
-use crate::settings::{Choice, DOWNLOAD, FontMenu, FontTarget, PAGE_S, PENDING_DOC, Page, REPO, SITE, THEME_CSS, about_icon, badge, button, folded, font_choices, font_info, font_sample, key_family, link_button, open_in_editor, phone, popup_button, pref_title, sample_page, sheet_rows};
+use crate::settings::{Choice, DOWNLOAD, FontMenu, FontTarget, PAGE_S, PENDING_DOC, Page, SITE, THEME_CSS, about_icon, badge, button, folded, font_choices, font_info, font_sample, key_family, link_button, open_in_editor, phone, popup_button, pref_title, sample_page, sheet_rows};
 use crate::design::rows::{COLUMN_W, desc, group, row, switch};
 use std::rc::Rc;
 use std::sync::atomic::AtomicU32;
@@ -917,6 +917,9 @@ impl SettingsView {
                         |w, i, cx| w.set_pref(|p| p.search_engine = ["", "baidu", "bing", "duckduckgo", "kagi"][i].into(), cx), cx)
                 }).into_any_element(),
             ]).collect()))
+            // The guides of this version beside the ones there are (a first launch's, maybe older).
+            .child(group("group-guide", None, vec![row(tr("开始指南", "Getting started"), desc(tr("把这个版本的开始指南放进一个新文件夹，已有的指南和文档不变。", "Puts this version’s guide in a new folder; your existing guides and documents stay as they are.")),
+                button("import-guide", tr("重新导入", "Re-import")).on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsAsk::ImportGuides)))).into_any_element()]))
             // who you are here, signed in or not: comments and the version history go by it (last: the user, 2026-12-28)
             .child(group("group-profile", Some(tr("你的资料", "Profile")), self.profile_rows(cx)))
             .into_any_element()
@@ -930,9 +933,9 @@ impl SettingsView {
                 Some(row(tr("自动下载网络图片", "Download web images"), desc(tr("关闭后不联网，网络图片显示为占位，点击单独加载。", "When off the app stays offline; web images show a placeholder you can click to load.")),
                     switch("pref-remote", p.remote_images).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.remote_images = !p.remote_images, cx)))).into_any_element()),
                 // the web is always the latest build
-                (!crate::SCRATCH && !cfg!(target_family = "wasm")).then(|| row(tr("自动检查更新", "Check for updates automatically"), desc(tr("只读取一份版本信息，不发送任何数据；新版本由你决定何时下载安装。", "Reads a version file and sends nothing about you; you decide when to download and install.")),
+                (!crate::SCRATCH && !cfg!(target_family = "wasm")).then(|| row(tr("自动检查更新", "Check for updates automatically"), desc(tr("只读取一份版本信息，不发送个人信息；新版本由你决定何时下载安装。关闭时会发送一次不含 ID 的计数（匿名使用统计已关闭则不发送）。", "Reads a version file and sends nothing about you; you decide when to download and install. Turning this off sends one count without an ID, unless anonymous usage statistics are off.")),
                     switch("pref-update", p.auto_update).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.auto_update = !p.auto_update, cx)))).into_any_element()),
-                (!crate::SCRATCH).then(|| row(tr("匿名使用统计", "Anonymous usage statistics"), desc(tr("Quiet 和命令行工具 quiet 每天发送一次匿名的使用次数，例如应用打开了几次、各命令运行了几次。只有计数，不含任何个人信息、文档内容或文件名。", "Quiet and the quiet command line tool send anonymous usage counts once a day, such as how often the app was opened and each command ran. Only counts: no personal information, documents or file names.")),
+                (!crate::SCRATCH).then(|| row(tr("匿名使用统计", "Anonymous usage statistics"), desc(tr("Quiet 和命令行工具 quiet 每天发送一次匿名的使用次数，例如应用打开了几次、各命令运行了几次。只有计数，不含任何个人信息、文档内容或文件名。关闭时会发送一次不含 ID 的计数，之后不再发送使用统计。", "Quiet and the quiet command line tool send anonymous usage counts once a day, such as how often the app was opened and each command ran. Only counts: no personal information, documents or file names. Turning this off sends one last count without an ID, then no more usage statistics.")),
                     switch("pref-usage-stats", p.usage_stats()).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.usage_stats = Some(!p.usage_stats()), cx)))).into_any_element()),
                 // the web reports nothing (crash.rs)
                 (!crate::SCRATCH && !cfg!(target_family = "wasm")).then(|| row(tr("发送崩溃报告", "Send crash reports"), desc(tr("Quiet 出错退出后，下次打开时发送一份报告，只包含出错位置和版本，不含文档内容。", "After Quiet quits on an error, it sends a report the next time it opens: only where it went wrong and the version, never your documents.")),
@@ -1417,14 +1420,13 @@ impl SettingsView {
             .children(update)
             // the web is always the latest build, iOS updates through the App Store / TestFlight: nothing to update here
             .when(!crate::SCRATCH && !cfg!(any(target_family = "wasm", target_os = "ios")), |d| d.child(group("group-update", None, vec![update_row(cx).into_any_element()])))
-            // The guides of this version beside the ones there are (a first launch's, maybe older).
-            .child(group("group-guide", None, vec![row(tr("开始指南", "Getting started"), desc(tr("把这个版本的开始指南放进一个新文件夹，已有的指南和文档不变。", "Puts this version’s guide in a new folder; your existing guides and documents stay as they are.")),
-                button("import-guide", tr("重新导入", "Re-import")).on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsAsk::ImportGuides)))).into_any_element()]))
             .child(group("group-repo", None, vec![
                 row(tr("官网", "Website"), Some(SITE.trim_start_matches("https://").into()),
                     button("open-site", tr("打开", "Open")).on_click(|_, _, cx| { crate::urls::open(cx, SITE); })).into_any_element(),
-                row(tr("项目主页", "Project page"), Some(REPO.trim_start_matches("https://").into()),
-                    button("open-repo", tr("打开", "Open")).on_click(|_, _, cx| { crate::urls::open(cx, REPO); })).into_any_element()]))
+                row(tr("项目主页", "Project page"), Some(super::REPO.trim_start_matches("https://").into()),
+                    button("open-repo", tr("打开", "Open")).on_click(|_, _, cx| { crate::urls::open(cx, super::REPO); })).into_any_element(),
+            ].into_iter().chain((!crate::SCRATCH).then(|| row(tr("Quiet 是 MIT 开源应用", "Open source under MIT"), desc(tr("喜欢的话，给它点个 Star，让更多人看到。", "If you like Quiet, a star helps more people come across it.")),
+                    crate::github_star::about(button("star-repo", ""), cx)).into_any_element())).collect()))
             .into_any_element()
     }
 }

@@ -274,7 +274,7 @@ impl Core {
                 rows.push(vec![TableCell { blocks: vec![b], ..TableCell::empty() }]);
             }
             if blocks.next().is_some() { return false }
-            Block::new(BlockKind::Table(Table { rows, header_rows: 0, header_col: false, col_widths: vec![Table::MIN_WIDTH], caption: None, nowrap: vec![] }), RichText::default())
+            Block::new(BlockKind::Table(Table { markdown_widths: None, rows, header_rows: 0, header_col: false, col_widths: vec![Table::MIN_WIDTH], caption: None, nowrap: vec![] }), RichText::default())
         };
         let BlockKind::Table(t) = &mut source.kind else { return false };
         let fits = t.rows.iter_mut().enumerate().all(|(y, row)| row.iter_mut().enumerate().all(|(x, src)| {
@@ -440,6 +440,8 @@ impl Core {
                 for (c, cell) in row.iter_mut().enumerate() {
                     if c <= right && c + cell.colspan.max(1) as usize > left {
                         set(&mut cell.blocks, a);
+                        // `:---`, so a theme that centres cells leaves the column where it was put
+                        cell.explicit_left = a == Align::Left;
                     }
                 }
             }
@@ -463,13 +465,26 @@ impl Core {
     /// Commits a column resize; false when nothing changed. A table that filled its text column
     /// (`Table::fits`, drawn in one `avail` wide) keeps its other columns as they were drawn.
     pub fn table_set_width(&mut self, table: BlockId, col: usize, w: f32, avail: f32) -> bool {
+        let Some(widths) = self.table(table).map(|t| t.widths_in(avail)) else { return false };
+        self.table_set_width_from(table, col, w, widths)
+    }
+
+    /// A full page or a theme may display narrower columns than the default automatic layout.
+    pub fn table_set_width_from(&mut self, table: BlockId, col: usize, w: f32, mut widths: Vec<f32>) -> bool {
+        let Some(t) = self.table(table) else { return false };
+        if !w.is_finite() || t.ncols() != widths.len() || (!t.fits() && t.col_widths != widths && !crate::markdown::uses_content_widths(t))
+            || widths.iter().any(|x| !x.is_finite()) { return false }
         let w = w.max(Table::MIN_WIDTH).round();
-        let Some(mut widths) = self.table(table).map(|t| t.widths_in(avail)) else { return false };
         if widths.get(col).is_none_or(|x| *x == w) {
             return false;
         }
         widths[col] = w;
-        self.edit_table(table, |t| t.col_widths = widths)
+        let markdown = self.markdown;
+        self.edit_table(table, |t| {
+            t.col_widths = widths;
+            // A real drag can land exactly on the snapshot when a full page scaled the grid.
+            if markdown { t.markdown_widths = Some(Default::default()); }
+        })
     }
 
     /// 自动换行 off (`nowrap`) or on for columns `cols`; false when nothing changed.
@@ -481,9 +496,20 @@ impl Core {
 
     /// 均分列宽: every column gets the average width.
     pub fn table_distribute(&mut self, table: BlockId) {
+        self.table_distribute_in(table, None);
+    }
+
+    /// Full page width may have stretched an automatic Markdown table beyond its stored widths.
+    pub fn table_distribute_in(&mut self, table: BlockId, displayed: Option<f32>) {
+        let markdown = self.markdown;
         self.edit_table(table, |t| {
-            let avg = t.col_widths.iter().sum::<f32>() / t.col_widths.len().max(1) as f32;
-            t.col_widths.iter_mut().for_each(|w| *w = avg.round());
+            let total = displayed.filter(|w| w.is_finite() && *w >= Table::MIN_WIDTH * t.ncols() as f32
+                && !t.fits() && crate::markdown::uses_content_widths(t)).unwrap_or_else(|| t.col_widths.iter().sum());
+            let avg = (total / t.col_widths.len().max(1) as f32).round();
+            if markdown && t.col_widths.iter().any(|&w| w != avg) {
+                t.markdown_widths = Some(Default::default());
+            }
+            t.col_widths.fill(avg);
         });
     }
 
@@ -575,7 +601,7 @@ impl Core {
             });
             for (k, slot) in dst.iter().enumerate() {
                 let from = like(k);
-                let mut cell = TableCell { blocks: from.blocks.iter().map(Block::fresh_ids).collect(), bg: from.bg.clone(), valign: from.valign.clone(), colspan: 1, rowspan: 1 };
+                let mut cell = TableCell { explicit_left: from.explicit_left, blocks: from.blocks.iter().map(Block::fresh_ids).collect(), bg: from.bg.clone(), valign: from.valign.clone(), colspan: 1, rowspan: 1 };
                 if let Some(words) = &series && let Some((_, marks)) = styled(from) && let Some(b) = cell.blocks.first_mut() {
                     b.text = RichText::plain(words[k].clone());
                     for r in &mut b.text.runs { r.marks = marks.clone(); }
@@ -597,6 +623,7 @@ impl Core {
         let Some((id, r)) = self.cell_range() else { return vec![] };
         let Some(t) = self.table(id) else { return vec![] };
         let mut sub = Table {
+            markdown_widths: None,
             col_widths: t.col_widths[r.left..=r.right].to_vec(),
             header_rows: if r.top == 0 { t.header_rows } else { 0 },
             header_col: t.header_col && r.left == 0,
@@ -617,6 +644,7 @@ mod tests {
 
     fn core_with(nr: usize, nc: usize) -> (Core, BlockId) {
         let t = Table {
+            markdown_widths: None,
             col_widths: vec![Table::DEFAULT_WIDTH; nc],
             header_rows: 0,
             header_col: false,
@@ -900,6 +928,25 @@ mod tests {
     }
 
     #[test]
+    fn distribute_full_page_columns_keeps_displayed_width_and_undo_restores_source() {
+        let src = "| A | B |\n| --- | ---: |\n| x | 1234567 |\n";
+        let mut c = Core::new(crate::markdown::parse_file(src, "t", None));
+        let id = c.doc.blocks[0].id;
+        assert_eq!(c.table(id).unwrap().col_widths, [50., 80.]);
+        c.table_distribute_in(id, Some(260.));
+        assert_eq!(c.table(id).unwrap().col_widths, [130., 130.]);
+        assert_eq!(crate::markdown::write_file(&c.doc, "", None), src);
+        assert!(c.undo());
+        assert_eq!(c.table(id).unwrap().col_widths, [50., 80.]);
+        assert!(crate::markdown::table_widths(&c.doc.blocks).is_empty());
+        assert!(c.redo());
+        assert_eq!(c.table(id).unwrap().col_widths, [130., 130.]);
+        assert!(c.table_set_width(id, 0, 150., 0.));
+        c.table_distribute_in(id, Some(600.));
+        assert_eq!(c.table(id).unwrap().col_widths, [140., 140.]);
+    }
+
+    #[test]
     fn cell_styles_widths_and_headers() {
         let (mut c, id) = core_with(2, 2);
         c.select_cells(CellSel { table: id, anchor: (0, 0), head: (0, 1), kind: CellSelKind::Range });
@@ -916,6 +963,37 @@ mod tests {
         c.table_toggle_header_col(id);
         let t = c.table(id).unwrap();
         assert!(t.header_rows == 1 && t.header_col);
+    }
+
+    #[test]
+    fn resizing_a_narrow_table_keeps_the_displayed_neighbours() {
+        let (mut c, id) = core_with(2, 3);
+        assert!(!c.table_set_width_from(id, 1, 75., vec![75.; 3]));
+        assert!(c.table(id).unwrap().fits());
+        assert!(c.table_set_width_from(id, 1, 100., vec![75.; 3]));
+        assert_eq!(c.table(id).unwrap().col_widths, [75., 100., 75.]);
+        assert!(c.undo());
+        assert!(c.table(id).unwrap().fits());
+    }
+
+    #[test]
+    fn resizing_a_theme_filled_markdown_table_keeps_its_neighbours_and_undo_restores_auto() {
+        let src = "| A | B |\n| --- | ---: |\n| x | 1234567 |\n";
+        let mut c = Core::new(crate::markdown::parse_file(src, "t", None));
+        let id = c.doc.blocks[0].id;
+        assert!(crate::markdown::table_widths(&c.doc.blocks).is_empty());
+        assert!(c.table_set_width_from(id, 1, 180., vec![100., 160.]));
+        assert_eq!(c.table(id).unwrap().col_widths, [100., 180.]);
+        let meta = crate::markdown::table_widths(&c.doc.blocks);
+        let mut reopened = crate::markdown::parse_file(src, "t", None);
+        crate::markdown::apply_table_widths(&mut reopened.blocks, &meta);
+        assert_eq!(crate::markdown::table_widths(&reopened.blocks), meta);
+        assert!(!c.table_set_width_from(id, 0, 150., vec![100., 160.]));
+        assert!(c.undo());
+        assert!(crate::markdown::table_widths(&c.doc.blocks).is_empty());
+        assert!(c.redo());
+        assert_eq!(crate::markdown::table_widths(&c.doc.blocks), meta);
+        assert_eq!(crate::markdown::write_file(&c.doc, "", None), src);
     }
 
     #[test]
@@ -1006,4 +1084,106 @@ mod tests {
         c.undo();
         assert!(c.table(id).unwrap().rows[1][0].bg.is_none());
     }
+
+    #[test]
+    fn editing_cell_text_does_not_turn_an_automatic_markdown_table_into_fixed_columns() {
+        let src = "| A | B | C | D | E |\n| --- | --- | --- | --- | --- |\n| x | 1234567 | y | z | last |\n";
+        let mut c = Core::new(crate::markdown::parse_file(src, "t", None));
+        c.markdown = true;
+        let id = c.doc.blocks[0].id;
+        assert!(crate::markdown::table_widths(&c.doc.blocks).is_empty());
+        c.caret_in_cell(id, 1, 0);
+        c.insert_text("a much longer paragraph of text");
+        assert!(crate::markdown::write_file(&c.doc, "", None).contains("a much longer paragraph of text"));
+        let widths = crate::markdown::table_widths(&c.doc.blocks);
+        assert!(widths.is_empty(), "unexpected manual widths: {widths:?}");
+        let t = c.table_mut(id).unwrap();
+        t.insert_col(1);
+        t.move_cols(0..1, 4);
+        t.delete_cols(0..1);
+        assert!(crate::markdown::uses_content_widths(t));
+        t.col_widths[1] = 333.;
+        t.insert_col(2);
+        assert!(!crate::markdown::uses_content_widths(t));
+    }
+
+    #[test]
+    fn resizing_a_full_page_markdown_table_keeps_its_neighbours_and_undo_restores_auto() {
+        let src = "| A | B |\n| --- | ---: |\n| x | 1234567 |\n";
+        let mut c = Core::new(crate::markdown::parse_file(src, "t", None));
+        let id = c.doc.blocks[0].id;
+        assert!(crate::markdown::table_widths(&c.doc.blocks).is_empty());
+        assert!(c.table_set_width_from(id, 1, 180., vec![100., 160.]));
+        assert_eq!(c.table(id).unwrap().col_widths, [100., 180.]);
+        let meta = crate::markdown::table_widths(&c.doc.blocks);
+        let mut reopened = crate::markdown::parse_file(src, "t", None);
+        crate::markdown::apply_table_widths(&mut reopened.blocks, &meta);
+        assert_eq!(crate::markdown::table_widths(&reopened.blocks), meta);
+        assert!(!c.table_set_width_from(id, 0, 150., vec![100., 160.]));
+        assert!(c.undo());
+        assert!(crate::markdown::table_widths(&c.doc.blocks).is_empty());
+        assert!(c.redo());
+        assert_eq!(crate::markdown::table_widths(&c.doc.blocks), meta);
+        assert_eq!(crate::markdown::write_file(&c.doc, "", None), src);
+    }
+
+    #[test]
+    fn markdown_drag_back_to_content_width_stays_manual_after_reopen() {
+        let src = "| A | B |\n| --- | ---: |\n| x | 1234567 |\n";
+        let mut c = Core::new(crate::markdown::parse_file(src, "t", None));
+        c.markdown = true;
+        let id = c.doc.blocks[0].id;
+        assert_eq!(c.table(id).unwrap().col_widths, [50., 80.]);
+        // A 90pt pane displays both columns at their minimum.
+        assert!(!c.table_set_width_from(id, 1, 50., vec![50., 50.]));
+        assert!(crate::markdown::table_widths(&c.doc.blocks).is_empty());
+        assert!(c.table_set_width_from(id, 1, 80., vec![50., 50.]));
+        let meta = crate::markdown::table_widths(&c.doc.blocks);
+        assert_eq!(meta, vec![vec![50., 80.]]);
+        assert!(c.undo());
+        assert!(crate::markdown::uses_content_widths(c.table(id).unwrap()));
+        assert!(c.redo());
+        assert_eq!(crate::markdown::table_widths(&c.doc.blocks), meta);
+        assert_eq!(crate::markdown::write_file(&c.doc, "", None), src);
+        let mut reopened = crate::markdown::parse_file(src, "t", None);
+        crate::markdown::apply_table_widths(&mut reopened.blocks, &meta);
+        assert_eq!(crate::markdown::table_widths(&reopened.blocks), meta);
+    }
+
+    #[test]
+    fn distributing_markdown_columns_to_content_widths_keeps_manual_override() {
+        let src = "| A | B |\n| --- | --- |\n| 1234567 | 1234567 |\n";
+        let mut c = Core::new(crate::markdown::parse_file(src, "t", None));
+        c.markdown = true;
+        let id = c.doc.blocks[0].id;
+        c.table_distribute(id);
+        assert!(crate::markdown::table_widths(&c.doc.blocks).is_empty());
+        assert!(c.table_set_width(id, 0, 60., 0.));
+        assert!(c.table_set_width(id, 1, 100., 0.));
+        c.table_distribute(id);
+        assert_eq!(crate::markdown::table_widths(&c.doc.blocks), vec![vec![80., 80.]]);
+    }
+
+    #[test]
+    fn markdown_distributing_to_default_widths_stays_fixed_after_undo_redo_and_reopen() {
+        let src = "| A | B |\n| --- | --- |\n| 1234567 | 123456789012 |\n";
+        let mut c = Core::new(crate::markdown::parse_file(src, "t", None));
+        c.markdown = true;
+        let id = c.doc.blocks[0].id;
+        assert_eq!(c.table(id).unwrap().col_widths, [80., 120.]);
+        c.table_distribute(id);
+        assert_eq!(c.table(id).unwrap().widths_in(800.), [100., 100.]);
+        assert!(c.undo());
+        assert!(crate::markdown::table_widths(&c.doc.blocks).is_empty());
+        assert!(c.redo());
+        let widths = crate::markdown::table_widths(&c.doc.blocks);
+        assert_eq!(widths, vec![vec![100., 100.]]);
+        let mut reopened = crate::markdown::parse_file(src, "t", None);
+        crate::markdown::apply_table_widths(&mut reopened.blocks, &widths);
+        let BlockKind::Table(t) = &reopened.blocks[0].kind else { unreachable!() };
+        assert!(!t.fits());
+        assert_eq!(t.widths_in(800.), [100., 100.]);
+        assert_eq!(crate::markdown::write_file(&reopened, "", None), src);
+    }
+
 }

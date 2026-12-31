@@ -57,3 +57,65 @@ check(script, false, [], "GITHUB_EVENT_NAME" => "schedule", "LAST" => "abc")
 check(script, true, [], "GITHUB_EVENT_NAME" => "schedule", "LAST" => "other")
 check(script, true, [], "GITHUB_EVENT_NAME" => "workflow_dispatch")
 puts "Quiet CI gate OK"
+
+# Exercise the actual release selector, including a PR targeting a release branch.
+inputs = ci[true].fetch("workflow_dispatch").fetch("inputs")
+packages = jobs.fetch("gate").fetch("steps").find { |s| s["id"] == "packages" }
+%w[intel_mac linux android_apk].each do |key|
+  raise key unless inputs[key].values_at("type", "default") == ["boolean", false]
+end
+%w[release intel linux android].each do |key|
+  raise key unless jobs["gate"]["outputs"][key] == "${{ steps.packages.outputs.#{key} }}"
+end
+def package_flags(step, event, ref, enabled)
+  env = { "GITHUB_EVENT_NAME" => event, "GITHUB_REF" => "refs/#{ref}", "GITHUB_OUTPUT" => "result" }
+  step.fetch("env").each do |key, expression|
+    input = expression.match(/inputs\.(\w+)/)[1]
+    env[key] = enabled.include?(input).to_s
+  end
+  Dir.mktmpdir do |dir|
+    File.write("#{dir}/result", "")
+    out, status = Open3.capture2e(env, "bash", "-euo", "pipefail", "-c", step["run"], chdir: dir)
+    raise out unless status.success?
+    File.readlines("#{dir}/result", chomp: true).grep(/=true$/).map { |line| line.split("=").first }.sort
+  end
+end
+release = "heads/release/0.2.20"
+all = %w[intel_mac linux android_apk]
+[["pull_request", "pull/42/merge"], ["pull_request", release], ["schedule", "heads/main"],
+ ["workflow_dispatch", "heads/main"], ["workflow_dispatch", "tags/release/0.2.20"]].each do |event, ref|
+  raise ref unless package_flags(packages, event, ref, all).empty?
+end
+{ [] => %w[release], ["intel_mac"] => %w[intel release], ["linux"] => %w[linux release],
+  ["android_apk"] => %w[android release], all => %w[android intel linux release] }.each do |enabled, expected|
+  raise enabled.inspect unless package_flags(packages, "workflow_dispatch", release, enabled) == expected
+end
+
+# No unguarded distribution steps, including self-tests and artifact uploads.
+steps = jobs.values.flat_map { |job| job["steps"] }
+steps.each do |step|
+  run = step["run"].to_s
+  artifact = step.dig("with", "name").to_s
+  if run.include?("scripts/package-windows.ps1")
+    raise unless run.match?(/if \('\$\{\{ needs.gate.outputs.release \}\}' -eq 'true'\) \{\s+& scripts\/package-windows.ps1/)
+    raise unless run.index("scripts/check.py --full") < run.index("needs.gate.outputs.release")
+    next
+  end
+  next unless step["uses"].to_s.start_with?("actions/upload-artifact") ||
+    run.match?(/scripts\/(release|self-test|package-)|rosetta|apple-darwin|assembleDebug|build-rust.sh|web\/build.sh|--profile dist/)
+  condition = case "#{run} #{artifact}"
+              when /macos-perf-binary|--profile dist/ then "github.event_name == 'schedule'"
+              when /apple-darwin|rosetta/ then "needs.gate.outputs.intel == 'true'"
+              when /linux-|package-(linux|appimage|deb)/ then "needs.gate.outputs.linux == 'true'"
+              when /assembleDebug|build-rust.sh|android-arm64/ then "needs.gate.outputs.android == 'true'"
+              else "needs.gate.outputs.release == 'true'"
+              end
+  condition = "always() && #{condition}" if artifact.start_with?("self-test-")
+  raise step["name"] unless step["if"] == condition
+end
+%w[check windows-build linux-build].each do |job|
+  raise job unless jobs[job]["steps"].any? { |s| !s["if"] && s["run"].to_s.match?(%r{scripts/check\.(sh|py) --full}) }
+end
+raise unless steps.any? { |s| s["run"].to_s.include?("compileDebugKotlin") && s["if"] == "needs.gate.outputs.android != 'true'" }
+raise unless steps.any? { |s| s["run"].to_s.include?("quiet_web_parts") && s["if"] == "needs.gate.outputs.release != 'true'" }
+puts "Quiet packaging matrix OK"

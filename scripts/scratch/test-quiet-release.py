@@ -1,10 +1,13 @@
 """Offline regression tests for the Quiet release and About checks."""
 from pathlib import Path
 import os
+import hashlib
+import runpy
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 HELPER = Path(__file__).resolve().with_name("quiet-release.py")
@@ -122,6 +125,30 @@ class Release(unittest.TestCase):
         self.commit("release-only dependency change")
         self.git("tag", "-f", "v0.2.18")
         self.run_helper(self.main, error="unexpected release changes")
+
+    def test_review_is_bound_to_exact_conflict_and_release(self):
+        helper = runpy.run_path(str(HELPER))
+        path = self.root / "fix"
+        path.write_text("extended fix\n")
+        main = self.commit("extended fix")
+        # Use commits sharing 'required' as their base.
+        self.git("switch", "-qc", "other", self.exact)
+        path.write_text("release edit\n")
+        tag = self.commit("reviewed edit")
+        def check(head, ref):
+            tree = subprocess.run(["git", "-c", "merge.conflictStyle=zdiff3", "merge-tree", "--write-tree", head, ref],
+                                  cwd=self.root, env=self.env, capture_output=True, text=True).stdout.splitlines()[0]
+            return helper["verified_release_hunks"](head, ref, tree, "fix")
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root)
+        with patch.dict(os.environ, self.env, clear=True):
+            self.assertFalse(check(main, tag))
+            helper["REVIEWED_HUNKS"][tag] = {"fix": hashlib.sha256(b"extended fix\n\0required\n\0release edit\n").hexdigest()}
+            self.assertTrue(check(main, tag))
+            self.assertFalse(check(main, self.git("commit-tree", "HEAD^{tree}", "-p", self.exact, "-m", "new tag")))
+            self.git("switch", "-q", "main")
+            path.write_text("changed again\n")
+            self.assertFalse(check(self.commit("changed hunk"), tag))
 
 
 if __name__ == "__main__":

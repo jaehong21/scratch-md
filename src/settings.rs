@@ -554,9 +554,9 @@ pub(crate) fn pref_title(id: &str) -> &'static str {
 
 pub(crate) fn phone(window: &Window) -> bool { theme::compact(f32::from(window.viewport_size().width)) }
 
-/// 关于 › 官网 and 项目主页: the website and the source repository, opened in the 打开链接 browser.
+/// 关于 › 官网: the website, opened in the 打开链接 browser (项目主页 is `github_star::REPO`).
 pub(crate) const SITE: &str = "https://quiet.md";
-pub(crate) const REPO: &str = if crate::SCRATCH { "https://github.com/jaehong21/scratch-md" } else { "https://github.com/s1dashu/quiet-md" };
+pub(crate) const REPO: &str = if crate::SCRATCH { "https://github.com/jaehong21/scratch-md" } else { crate::github_star::REPO };
 
 /// The app icon resampled once to 176px, its size at 88pt on a 2x screen.
 /// GPUI samples images bilinearly without mipmaps, so a large file shrunk on the
