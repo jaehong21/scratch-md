@@ -2029,7 +2029,7 @@ dependencies = [
 
 [[package]]
 name = "fdl_core"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
@@ -6655,7 +6655,7 @@ dependencies = [
 
 [[package]]
 name = "quiet_cli"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "anyhow",
  "brotli-decompressor",
@@ -6688,7 +6688,7 @@ dependencies = [
 
 [[package]]
 name = "quiet_md"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -6795,6 +6795,14 @@ dependencies = [
  "subsetter",
  "vello_cpu 0.4.0",
  "web-time",
+]
+
+[[package]]
+name = "quiet_quicklook"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "fdl_core",
 ]
 
 [[package]]

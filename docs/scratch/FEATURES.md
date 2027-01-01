@@ -123,6 +123,10 @@ The Scratch checks exercise an isolated Git history, failed fetches, the install
 
 ## Fork contracts
 
+With Auto-convert arrows enabled, `A -> [[Page]] <-> B` shows `A → Page ↔ B` and keeps the page link with auto-pairing on or off. Run `scratch_arrows_and_wiki_links_share_a_paragraph` before replacing Scratch's conversion with an upstream equivalent.
+
+The upstream Quick Look extension requests a sandbox read exception for `/`. Scratch builds omit the extension. Check the built app has no `Contents/PlugIns/QuietQuickLook.appex`; reconsider bundling when previews can use file-scoped access.
+
 About links to Scratch and omits Quiet's GitHub Star action, including its update-card prompt. Check both surfaces in a disposable library. Scratch suppresses even the one-time switch-off counts (`scratch_blocks_both_regular_and_switch_off_reports`). Replace these guards when Quiet supports configuring the repository and disabling all reporting and Star prompts.
 
 `scratch skill --compact` uses the same command names as `scratch help`. Keep the full guide identical to Quiet’s reference. `compact_skill_tracks_search_and_section_syntax` covers the summaries; drop the adaptation when Quiet generates them using the active product name.
